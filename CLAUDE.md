@@ -44,6 +44,11 @@ explicit confirmation first.
   home, tonight's homework, dinner). It reads `hermes-proactive.buildState()`
   and posts with `hermesThreads.postNudge()` (idempotent, pushes, topic and
   kid-safety rules). `FAM_PROACTIVE=off` stops it.
+- **MCP connector** (`lib/mcp-server.js`, `mcp-oauth.js`, `mcp-tools.js`,
+  `mcp-monitor.js`): a parent connects FamETC to Claude, Cuety or any MCP
+  client at `https://www.fametc.com/mcp` (OAuth under `/mcp/oauth/*`, never
+  `/oauth/*`, which is PathOdds). `FAM_MCP=on` turns it on, `FAM_MCP_WRITE=on`
+  adds the write tools. Design: [docs/MCP-CONNECTOR.md](docs/MCP-CONNECTOR.md).
 - **Family chat**: lightweight custom real-time (WebSocket/polling) on our own
   backend, encrypted at rest — net-new, not a copy-ready component.
 - **Private child feeds** (`lib/school-api.js`): parents connect each child in

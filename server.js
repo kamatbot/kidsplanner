@@ -696,6 +696,15 @@ require("./lib/routes/school")(app, routeDeps);
 require("./lib/routes/push")(app, routeDeps);
 require("./lib/routes/ai")(app, routeDeps);
 
+// Remote MCP connector (docs/MCP-CONNECTOR.md): OAuth under /mcp/oauth/*,
+// Streamable HTTP at POST /mcp. FAM_MCP=on turns it on; FAM_MCP_WRITE=on adds
+// the write tools for parents who opted in on the consent page.
+require("./lib/mcp-server").mount(app, {
+  store, family, currentUser, userRole, requireAuth, requireParent, csp: CSP, canonicalHost: CANONICAL_HOST,
+  mcpLimiter: rateLimit({ windowMs: 60 * 1000, max: envNum("RL_MCP_MAX", 300), message: "Too many requests from this connected app. Try again in a minute." }),
+  authLimiter: rateLimit({ windowMs: 15 * 60 * 1000, max: envNum("RL_MCP_AUTH_MAX", 60), message: "Too many connection attempts. Wait a minute and try again." }),
+});
+
 // ===================== PAGES =====================
 const IMMUTABLE = "public, max-age=31536000, immutable";
 app.use("/css", express.static(path.join(PUBLIC, "css"), { setHeaders: (res) => res.setHeader("Cache-Control", IMMUTABLE) }));

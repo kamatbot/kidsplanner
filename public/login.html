@@ -91,6 +91,13 @@
 
 <script src="/js/auth.js"></script>
 <script>
+// After a parent signs in, return to a same-site page they were sent from
+// (e.g. connecting FamETC to an app at /mcp/oauth/authorize). Only plain
+// paths on this site are allowed, never another origin.
+function afterSignIn() {
+  const next = new URLSearchParams(window.location.search).get('next') || '';
+  return /^\/(?![\/\\])[^\s]*$/.test(next) ? next : '/';
+}
 function showNotificationCleanupNotice() {
   if (new URLSearchParams(window.location.search).get('notifications') === 'cleanup-failed') {
     document.getElementById('notification-cleanup-notice').hidden = false;
@@ -139,7 +146,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     await window.auth.signIn();
-    window.location.href = '/';
+    window.location.href = afterSignIn();
   } catch (err) {
     errEl.textContent = err.message || 'Sign-in failed. Please try again.';
   } finally {
@@ -153,7 +160,7 @@ document.getElementById('backup-form').addEventListener('submit', async (e) => {
   errEl.textContent = '';
   try {
     await window.auth.backupCodeSignIn(code);
-    window.location.href = '/';
+    window.location.href = afterSignIn();
   } catch (err) {
     errEl.textContent = err.message || 'That code did not work.';
   }
@@ -238,7 +245,7 @@ async function finishKidSetup() {
 (async () => {
   try {
     const me = await window.auth.getMe();
-    if (me && me.user) { window.location.href = '/'; return; }
+    if (me && me.user) { window.location.href = afterSignIn(); return; }
   } catch (e) { /* not signed in — stay */ }
   // Resume a waiting kid request across reloads.
   const saved = loadKidReq();
