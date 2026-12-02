@@ -1,6 +1,21 @@
 # FamETC MCP connector
 
-Status: plan, not built. Written 2026-12-01.
+Status: built 2026-12-02 (read tools, write tools, OAuth, alerts, "Connected apps" in Settings), off by default
+behind `FAM_MCP=on` and `FAM_MCP_WRITE=on`. Written 2026-12-01.
+
+## As built
+
+- Code: `lib/mcp-oauth.js`, `lib/mcp-server.js`, `lib/mcp-tools.js`, `lib/mcp-monitor.js`, mounted in `server.js`
+  with `RL_MCP_MAX` (default 300/min) and `RL_MCP_AUTH_MAX` (default 60 per 15 min). Tests: `tests/mcp-connector.test.js`.
+- Grants are pinned to the parent's existing `authSessionGeneration` instead of a new `sessionVersion`. FamETC's
+  logout already bumps it and signs out every device, so signing out also disconnects every app.
+- Replaying a rotated-out refresh token ends the whole connection (reuse detection).
+- Write tools reuse `family-assistant.runWrite` (now exported, with `{ via, grantId }` added to the undo-log entry)
+  and `operatorExecution.validateAction` for `dryRun`. `fametc_undo_last` only undoes this grant's own writes.
+- Idempotency keys are kept for 24 hours per grant; reusing a key with different arguments is an error.
+- The login page now honours a same-site `?next=` path so a signed-out parent returns to the consent page.
+- Turning it on: set `FAM_MCP=on` (and later `FAM_MCP_WRITE=on`) in hPanel's Node.js environment variables and
+  restart, then add `https://www.fametc.com/mcp` as a custom connector in Claude.
 
 A remote MCP server that lets a parent connect FamETC to Cuety (and to Claude, Claude Code or any MCP
 client), so their assistant can answer "what's on today", "is Maya's maths homework done" or "add the dentist

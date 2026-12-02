@@ -15,6 +15,7 @@ function showSettingsSection(section) {
   if (section === 'connections') {
     renderHermesHelpSettings();
     renderHermesMemorySettings();
+    renderConnectedApps();
     renderDisplaySettingsLink();
   }
 }
@@ -237,6 +238,83 @@ async function changeHermesNotes(method, args) {
       renderHermesMemorySettings();
     }
   }
+}
+
+// ---------- Connected apps (MCP connector, docs/MCP-CONNECTOR.md) ----------
+let connectedAppsState = null;
+
+function renderConnectedApps() {
+  const scope = hermesHelpScope();
+  const parent = document.getElementById('connections-parent-only');
+  let card = document.getElementById('connected-apps-settings');
+  if (!scope || !parent) {
+    connectedAppsState = null;
+    card?.remove();
+    return;
+  }
+  if (!card) {
+    card = document.createElement('section');
+    card.id = 'connected-apps-settings';
+    card.className = 'settings-subcard';
+    parent.appendChild(card);
+  }
+  if (connectedAppsState?.scope !== scope) {
+    connectedAppsState = { scope, data: null, busy: true, error: '' };
+    loadConnectedApps();
+  }
+  const state = connectedAppsState;
+  const data = state.data;
+  const list = data?.connections || [];
+  const when = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'never');
+  if (data && !data.enabled && !list.length) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  card.innerHTML = `<h3>Connected apps</h3>
+    <p class="text-muted">Apps like Claude can read your family's plans when you connect them. Add FamETC as a custom connector with <code>${esc(data?.serverUrl || 'https://www.fametc.com/mcp')}</code>.</p>
+    ${data && !list.length ? '<p class="text-muted">No apps connected.</p>' : ''}
+    <ul class="hermes-memory-list">${list.map((c) => `<li>
+      <span><strong>${esc(c.clientName)}</strong> · ${c.canWrite ? 'can read and make changes' : 'read only'}<br><span class="text-muted">Connected ${esc(when(c.connectedAt))} · last used ${esc(when(c.lastUsedAt))}</span></span>
+      <button type="button" class="btn-secondary" data-connected-app-remove="${esc(c.id)}" aria-label="Disconnect ${esc(c.clientName)}"${state.busy ? ' disabled' : ''}>Disconnect</button>
+    </li>`).join('')}</ul>
+    ${state.error ? `<p class="error-msg" role="status">${esc(state.error)}</p>` : ''}`;
+  card.querySelectorAll('[data-connected-app-remove]').forEach((button) => {
+    button.addEventListener('click', () => disconnectConnectedApp(button.dataset.connectedAppRemove));
+  });
+}
+
+async function loadConnectedApps() {
+  const state = connectedAppsState;
+  if (!state) return;
+  try {
+    const response = await fetch('/api/mcp/connections', { credentials: 'same-origin' });
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.connections)) throw new Error(data.error || 'Could not load connected apps.');
+    if (connectedAppsState === state) state.data = data;
+  } catch (error) {
+    if (connectedAppsState === state) state.error = error.message;
+  } finally {
+    if (connectedAppsState === state) {
+      state.busy = false;
+      renderConnectedApps();
+    }
+  }
+}
+
+async function disconnectConnectedApp(id) {
+  const state = connectedAppsState;
+  if (!state || state.busy) return;
+  state.busy = true;
+  state.error = '';
+  renderConnectedApps();
+  try {
+    const response = await fetch(`/api/mcp/connections/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' });
+    if (!response.ok && response.status !== 404) throw new Error('Could not disconnect that app. Try again.');
+  } catch (error) {
+    if (connectedAppsState === state) state.error = error.message;
+  }
+  if (connectedAppsState === state) loadConnectedApps();
 }
 
 function kidAvatarMarkup(id) {
