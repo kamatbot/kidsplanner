@@ -626,9 +626,9 @@ test("assistant hand-off: only the choosing parent's Hermes messages go out, sig
     const theirs = parentMessage(hermesThreads.scopeFor(other.id), other, "private to me");
     assert.equal(externalAssistant.handles(fam, hermesThreads.scopeFor(other.id), theirs), false);
     const roomTalk = parentMessage(fam.id, parent, "just chatting, no mention");
-    const kidLike = { ...parentMessage(fam.id, parent, "@Hermes hi"), senderType: "kid" };
+    const kidLike = { ...parentMessage(fam.id, parent, "@Cuety hi"), senderType: "kid" };
     assert.equal(externalAssistant.handles(fam, fam.id, kidLike), false);
-    assert.equal(externalAssistant.handles(fam, fam.id, roomTalk), true, "routing is by sender; the chat route only forwards @Hermes");
+    assert.equal(externalAssistant.handles(fam, fam.id, roomTalk), true, "routing is by sender; the chat route only forwards @Cuety");
     await settle();
     assert.equal(posts.length, 1);
     const { body, headers } = posts[0];

@@ -51,7 +51,7 @@ const hermesHelpTopics = [
   ['schoolDay', 'School day updates', 'When lessons and activities end, so you know who’s coming home.'],
   ['homework', 'Homework check-ins', 'Evening nudges for kids, and a homework summary for parents.'],
   ['dinner', 'Dinner & meal planning', 'Offers to plan tonight’s dinner and draft next week’s meals.'],
-  ['followUps', 'Chat follow-ups', 'If something asked for in family chat isn’t done after a few hours, Hermes checks with a parent. Never about a kid ignoring something.'],
+  ['followUps', 'Chat follow-ups', 'If something asked for in family chat isn’t done after a few hours, Cuety checks with a parent. Never about a kid ignoring something.'],
   ['routines', 'Usual week', 'On Sunday evening, flags weekly things (like swim) that aren’t on next week’s calendar.'],
   ['summaries', 'Morning summary', 'One message around 7am with today’s plan.'],
 ];
@@ -72,9 +72,9 @@ async function requestHermesHelpSettings(helpsWith) {
     ...(helpsWith ? { body: JSON.stringify({ helpsWith }) } : {}),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Could not update Hermes preferences. Try again.');
+  if (!response.ok) throw new Error(data.error || 'Could not update Cuety preferences. Try again.');
   if (!hermesHelpTopics.every(([key]) => typeof data.helpsWith?.[key] === 'boolean')) {
-    throw new Error('Could not load Hermes preferences. Try again.');
+    throw new Error('Could not load Cuety preferences. Try again.');
   }
   return data.helpsWith;
 }
@@ -100,8 +100,8 @@ function renderHermesHelpSettings() {
   }
   const state = hermesHelpState;
   const topics = state.preview || state.topics;
-  card.innerHTML = `<h3>Hermes helps with</h3>
-    <p class="text-muted">Choose what Hermes helps with for your whole family. Requests that need a parent’s approval always stay on.</p>
+  card.innerHTML = `<h3>Cuety helps with</h3>
+    <p class="text-muted">Choose what Cuety helps with for your whole family. Requests that need a parent’s approval always stay on.</p>
     ${hermesHelpTopics.map(([key, title, detail]) => `<label class="hermes-help-option">
       <span><strong>${title}</strong><span class="text-muted">${detail}</span></span>
       <input type="checkbox" data-hermes-topic="${key}" aria-label="${title}"${topics?.[key] ? ' checked' : ''}${!state.topics || state.loading || state.saving ? ' disabled' : ''}>
@@ -173,7 +173,7 @@ async function requestHermesNotes(method = 'GET', { text, id } = {}) {
     ...(text ? { body: JSON.stringify({ text }) } : {}),
   });
   const data = await response.json();
-  if (!response.ok || !Array.isArray(data.notes)) throw new Error(data.error || 'Could not load what Hermes remembers. Try again.');
+  if (!response.ok || !Array.isArray(data.notes)) throw new Error(data.error || 'Could not load what Cuety remembers. Try again.');
   return data.notes;
 }
 
@@ -198,15 +198,15 @@ function renderHermesMemorySettings() {
   }
   const state = hermesMemoryState;
   const notes = state.notes || [];
-  card.innerHTML = `<h3>What Hermes remembers</h3>
-    <p class="text-muted">Hermes reads these before every reply. Tell Hermes “remember …” in chat, or add one here.</p>
+  card.innerHTML = `<h3>What Cuety remembers</h3>
+    <p class="text-muted">Cuety reads these before every reply. Tell Cuety “remember …” in chat, or add one here.</p>
     ${state.notes && !notes.length ? '<p class="text-muted">Nothing yet.</p>' : ''}
     <ul class="hermes-memory-list">${notes.map((n) => `<li>
       <span>${esc(n.text)}${n.source === 'chat' ? ' <span class="text-muted">(learned from chat)</span>' : ''}</span>
       <button type="button" class="btn-secondary" data-hermes-note-remove="${esc(n.id)}" aria-label="Forget: ${esc(n.text)}"${state.busy ? ' disabled' : ''}>Forget</button>
     </li>`).join('')}</ul>
     <form data-hermes-note-form class="hermes-memory-form">
-      <input type="text" maxlength="200" placeholder="e.g. Dinner is at 7pm" aria-label="New note for Hermes"${state.busy ? ' disabled' : ''}>
+      <input type="text" maxlength="200" placeholder="e.g. Dinner is at 7pm" aria-label="New note for Cuety"${state.busy ? ' disabled' : ''}>
       <button type="submit" class="btn-secondary"${state.busy ? ' disabled' : ''}>Add</button>
     </form>
     ${state.error ? `<p class="error-msg" role="status">${esc(state.error)}</p>` : ''}`;
@@ -352,9 +352,9 @@ function renderAssistantChoice() {
       : '<p class="text-muted">No messages handed off yet.</p>';
   const off = state.data?.builtin?.disabledReason;
   card.innerHTML = `<h3>Family assistant</h3>
-    <p class="text-muted">Choose who answers you as Hermes: in your private Hermes chat and when you write @Hermes in the family room. Only your own messages are sent; the other parent's and the kids' never are.</p>
+    <p class="text-muted">Choose who answers you as Cuety: in your private Cuety chat and when you write @Cuety in the family room. Only your own messages are sent; the other parent's and the kids' never are.</p>
     <form id="assistant-choice-form">
-      <label class="opt"><input type="radio" name="assistant-mode" value="builtin"${external ? '' : ' checked'}> <span><strong>Built-in Hermes</strong>${!external && off ? `<br><span class="text-muted">${esc(off)}</span>` : ''}</span></label>
+      <label class="opt"><input type="radio" name="assistant-mode" value="builtin"${external ? '' : ' checked'}> <span><strong>Built-in assistant</strong>${!external && off ? `<br><span class="text-muted">${esc(off)}</span>` : ''}</span></label>
       <label class="opt"><input type="radio" name="assistant-mode" value="external"${external ? ' checked' : ''}> <span><strong>Cuety</strong> (or another app connected under Connected apps)</span></label>
       <div id="assistant-external-fields"${external ? '' : ' hidden'}>
         <label>Webhook link (optional)<input type="url" name="webhookUrl" inputmode="url" autocomplete="off" placeholder="https://…" value="${esc(a?.webhookUrl || '')}"></label>

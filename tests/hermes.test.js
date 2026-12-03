@@ -201,7 +201,7 @@ test("Hermes connection lifecycle is parent-only and never exposes the stored be
   assert.equal(discovery.statusCode, 200);
   assert.deepEqual(discovery.body, {
     ok: true,
-    service: "FamETC Hermes bridge",
+    service: "FamETC Cuety bridge",
     message: "Use this URL as FAMETC_HERMES_API_URL. The adapter adds /rooms automatically.",
   });
   assert.equal(JSON.stringify(discovery.body).includes("token"), false);
@@ -234,7 +234,7 @@ test("Hermes connection lifecycle is parent-only and never exposes the stored be
   assert.equal(outsiderConnect.statusCode, 404);
   const missingToken = await invoke(roomsRoute);
   assert.equal(missingToken.statusCode, 401);
-  assert.equal(missingToken.body.error, "Invalid or expired Hermes token.");
+  assert.equal(missingToken.body.error, "Invalid or expired assistant gateway token.");
 
   const rotated = await invoke(connectRoute, { user: parent, familyId: fam.id });
   assert.equal(rotated.statusCode, 200);
@@ -296,7 +296,7 @@ test("Hermes rooms are family-scoped and agent replies preserve the Hermes sende
     headers, params: { roomId: `trip:${associatedTrip.id}` },
   });
   const tripMention = chat.sendMessage(`trip:${associatedTrip.id}`, {
-    senderType: "member", senderId: parent.id, text: "@Hermes check the family cases",
+    senderType: "member", senderId: parent.id, text: "@Cuety check the family cases",
   }).message;
   const tripInbound = await invoke(routes["GET /api/hermes/rooms/:roomId/messages"], {
     headers,
@@ -316,16 +316,16 @@ test("Hermes rooms are family-scoped and agent replies preserve the Hermes sende
   assert.equal(familyReply.statusCode, 200);
   assert.equal(familyReply.body.message.senderType, "agent");
   assert.equal(familyReply.body.message.senderId, "hermes");
-  assert.equal(familyReply.body.message.senderName, "Hermes");
+  assert.equal(familyReply.body.message.senderName, "Cuety");
   assert.equal(familyReply.body.message.postedByUserId, null);
-  assert.equal(chat.getMessage(fam.id, familyReply.body.message.id).senderName, "Hermes");
+  assert.equal(chat.getMessage(fam.id, familyReply.body.message.id).senderName, "Cuety");
 
   const tripReply = await invoke(routes["POST /api/hermes/rooms/:roomId/messages"], {
     headers, params: { roomId: `trip:${associatedTrip.id}` }, body: { text: "Trip answer" },
   });
   assert.equal(tripReply.statusCode, 200);
   assert.equal(tripReply.body.message.roomId, `trip:${associatedTrip.id}`);
-  assert.equal(tripReply.body.message.senderName, "Hermes");
+  assert.equal(tripReply.body.message.senderName, "Cuety");
   assert.equal(tripReply.body.message.postedByUserId, null);
   assert.equal(chat.getMessage(`trip:${associatedTrip.id}`, tripReply.body.message.id).senderId, "hermes");
   assert.deepEqual(notifyCalls.map((call) => [call.kind, call.args[0] || null]), [
@@ -333,13 +333,13 @@ test("Hermes rooms are family-scoped and agent replies preserve the Hermes sende
       familyParentIds: [parent.id],
       familyKidUserIds: [],
       senderUserId: null,
-      senderName: "Hermes",
+      senderName: "Cuety",
       familyId: fam.id,
       text: "Family answer",
     }],
     ["trip", associatedTrip],
   ]);
-  assert.deepEqual(notifyCalls[1].args.slice(1), [null, "Hermes", "Trip answer"]);
+  assert.deepEqual(notifyCalls[1].args.slice(1), [null, "Cuety", "Trip answer"]);
 
   // The wire format may carry a large JSON block; only visible text is 4k.
   const paddedTrip = await invoke(routes["POST /api/hermes/rooms/:roomId/messages"], {
@@ -372,12 +372,12 @@ test("Hermes rooms are family-scoped and agent replies preserve the Hermes sende
   const chatRoute = buildFamilyChatHarness()["GET /api/chat/messages"];
   const familyMessages = await invoke({ method: "GET", handlers: [chatRoute] }, { familyId: fam.id });
   const visibleFamilyReply = familyMessages.body.messages.find((message) => message.id === familyReply.body.message.id);
-  assert.equal(visibleFamilyReply.senderName, "Hermes");
+  assert.equal(visibleFamilyReply.senderName, "Cuety");
 
   const tripRoute = buildTripChatHarness()["GET /api/trips/:tripId/chat/messages"];
   const tripMessages = await invoke(tripRoute, { user: parent, params: { tripId: associatedTrip.id } });
   const visibleTripReply = tripMessages.body.messages.find((message) => message.id === tripReply.body.message.id);
-  assert.equal(visibleTripReply.senderName, "Hermes");
+  assert.equal(visibleTripReply.senderName, "Cuety");
 });
 
 test("Hermes family context is read-only, minimized, date-bounded, and isolated by token and room", async () => {
@@ -446,7 +446,7 @@ test("Hermes inbound polling seeds history, filters to mentions, and cannot loop
   const connected = await invoke(routes["POST /api/hermes/connect"], { user: parent, familyId: fam.id });
   const headers = bearer(connected.body.token);
 
-  const oldMention = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "old @Hermes" }).message;
+  const oldMention = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "old @Cuety" }).message;
   const oldPlain = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "old plain" }).message;
   const initial = await invoke(routes["GET /api/hermes/rooms/:roomId/messages"], {
     headers, params: { roomId: "family" },
@@ -457,9 +457,9 @@ test("Hermes inbound polling seeds history, filters to mentions, and cannot loop
 
   const mention = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "please @hermes help" }).message;
   chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "not addressed" });
-  const deleted = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "delete @Hermes" }).message;
+  const deleted = chat.sendMessage(fam.id, { senderType: "parent", senderId: parent.id, text: "delete @Cuety" }).message;
   assert.ok(!chat.deleteMessage(fam.id, parent.id, deleted.id).error);
-  const agent = hermes.sendAgentMessage(fam.id, "agent @Hermes reply").message;
+  const agent = hermes.sendAgentMessage(fam.id, "agent @Cuety reply").message;
 
   const afterInitial = await invoke(routes["GET /api/hermes/rooms/:roomId/messages"], {
     headers,
@@ -491,14 +491,14 @@ test("Hermes inbound polling seeds history, filters to mentions, and cannot loop
     query: { afterId: agent.id, wait: "1" },
   });
   setTimeout(() => chat.sendMessage(fam.id, {
-    senderType: "parent", senderId: parent.id, text: "wake @Hermes",
+    senderType: "parent", senderId: parent.id, text: "wake @Cuety",
   }), 20);
   const woken = await Promise.race([
     waiting,
     new Promise((_, reject) => setTimeout(() => reject(new Error("Hermes long-poll did not wake")), 1000)),
   ]);
   assert.equal(woken.body.messages.length, 1);
-  assert.equal(woken.body.messages[0].text, "wake @Hermes");
+  assert.equal(woken.body.messages[0].text, "wake @Cuety");
 
   const emptyFamily = makeFamily("Empty");
   const emptyConnected = await invoke(routes["POST /api/hermes/connect"], { user: emptyFamily.parent, familyId: emptyFamily.fam.id });
@@ -508,7 +508,7 @@ test("Hermes inbound polling seeds history, filters to mentions, and cannot loop
   assert.deepEqual(emptySeed.messages, []);
   assert.equal(emptySeed.cursor, null);
   const late = chat.sendMessage(emptyFamily.fam.id, {
-    senderType: "parent", senderId: emptyFamily.parent.id, text: "late @Hermes",
+    senderType: "parent", senderId: emptyFamily.parent.id, text: "late @Cuety",
   }).message;
   const afterEmpty = hermes.listInboundMessages(emptyFamily.fam.id, hermes.EMPTY_CURSOR);
   assert.deepEqual(afterEmpty.messages.map((message) => message.id), [late.id]);

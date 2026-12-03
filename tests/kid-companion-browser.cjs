@@ -222,7 +222,7 @@ async function noOverflow(page) {
         await card.locator('.companion-parent-list').waitFor();
         releaseLoad();
         await oldResponse;
-        await page.waitForFunction(() => document.querySelector('#kid-companion-card .companion-parent-list') && document.querySelector('#tab-hermes .page-title').textContent === 'Hermes');
+        await page.waitForFunction(() => document.querySelector('#kid-companion-card .companion-parent-list') && document.querySelector('#tab-hermes .page-title').textContent === 'Cuety');
         assert.equal(await card.locator('.companion-hero').count(), 0);
         assert.equal(await page.locator('#hermes-page-messages .chat-msg').count(), 0, 'previous private history is cleared');
         assert.equal(await page.locator('#chat-room-dot-hermes').isHidden(), true, 'previous unread state is cleared');
@@ -249,7 +249,7 @@ async function noOverflow(page) {
       assert.equal(data.profile.enabled, true);
       assert.equal(data.profile.ageBand, '9-12');
       assert.equal(data.other.enabled, false);
-      assert.equal(await page.locator('#tab-hermes .page-title').innerText(), 'Hermes');
+      assert.equal(await page.locator('#tab-hermes .page-title').innerText(), 'Cuety');
       await noOverflow(page);
       await page.screenshot({ path: path.join(evidence, `parent-controls-${width}.png`), fullPage: true });
       if (width === 390) {

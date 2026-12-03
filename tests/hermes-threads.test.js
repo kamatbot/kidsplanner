@@ -118,7 +118,7 @@ test("every family login gets a private Hermes room; nobody else can read it", a
   const routes = harness();
 
   const parentRooms = await invoke(routes["GET /api/chat/rooms"], { user: parent });
-  assert.deepEqual(parentRooms.body.find((r) => r.roomId === "hermes"), { roomId: "hermes", title: "Hermes", kind: "assistant" });
+  assert.deepEqual(parentRooms.body.find((r) => r.roomId === "hermes"), { roomId: "hermes", title: "Cuety", kind: "assistant" });
   const kidRooms = await invoke(routes["GET /api/chat/rooms"], { user: ryshiUser });
   assert.ok(kidRooms.body.some((r) => r.roomId === "hermes"));
 

@@ -104,7 +104,7 @@
         </div>
       </article>`;
     }).join('');
-    return `<section class="trip-hermes-research" aria-label="Hermes travel research">
+    return `<section class="trip-hermes-research" aria-label="Cuety travel research">
       <div class="trip-hermes-research-head"><div><div class="trip-hermes-research-title">${esc(card.title || 'Trip options')}</div>${card.query ? `<div class="trip-hermes-option-sub">${esc(card.query)}</div>` : ''}</div><time class="trip-hermes-research-time" datetime="${esc(card.searchedAt || '')}">researched ${esc(searched)}</time></div>
       <div class="trip-hermes-options">${rows}</div>
       <div class="trip-hermes-research-note">Research only · prices and availability can change. Opening an option does not book it.</div>

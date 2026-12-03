@@ -182,7 +182,7 @@ test('renderHermesPage is a no-op while the tab is inactive, and shows the empty
 
   active = true;
   c.renderHermesPage();
-  assert.match(messagesEl.innerHTML, /Hermes checks in here/);
+  assert.match(messagesEl.innerHTML, /Cuety checks in here/);
   assert.equal(pending.hidden, true); // no actionable cards
 });
 
@@ -198,7 +198,7 @@ test('renderHermesPage shows the unavailable notice when hermesAvailable is fals
   vm.runInContext(fn('renderHermesPage'), c);
 
   c.renderHermesPage();
-  assert.match(messagesEl.innerHTML, /Hermes isn.t available right now\./);
+  assert.match(messagesEl.innerHTML, /Cuety isn.t available right now\./);
 });
 
 test('the ?chat=hermes deep link calls switchNavTab(\'hermes\') from init(), replacing the old dock/slide-over open', async () => {

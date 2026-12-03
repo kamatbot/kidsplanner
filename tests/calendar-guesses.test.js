@@ -265,7 +265,7 @@ test("pencil guesses: Add it creates the real event via Sunday card confirm path
   assert.equal(addRes.status, 200);
   assert.ok(addRes.body.ok);
   assert.ok(addRes.body.eventId);
-  assert.equal(addRes.body.event.sourceLabel, "Hermes", "Event created by Hermes operator execution has Hermes sourceLabel");
+  assert.equal(addRes.body.event.sourceLabel, "Cuety", "Event created by Hermes operator execution has Cuety sourceLabel");
 
   // Verify it appears in GET /api/calendar/events
   const calRes = await invoke(routes["GET /api/calendar/events"], {
@@ -276,5 +276,5 @@ test("pencil guesses: Add it creates the real event via Sunday card confirm path
   assert.equal(calRes.status, 200);
   const createdCalEvent = calRes.body.events.find((e) => e.id === addRes.body.eventId);
   assert.ok(createdCalEvent, "Event should appear on family calendar");
-  assert.equal(createdCalEvent.sourceLabel, "Hermes");
+  assert.equal(createdCalEvent.sourceLabel, "Cuety");
 });

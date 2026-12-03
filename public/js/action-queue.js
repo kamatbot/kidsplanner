@@ -182,9 +182,9 @@
 
   function humanEvent(eventType) {
     const labels = {
-      "case.created": "Hermes started this case",
+      "case.created": "Cuety started this case",
       "case.state_changed": "Case stage changed",
-      "case.step_added": "Hermes added a work step",
+      "case.step_added": "Cuety added a work step",
       "approval.requested": "Approval requested",
       "approval.approved": "Parent approved the action",
       "approval.rejected": "Parent rejected the action",
@@ -272,7 +272,7 @@
     panel.className = "card parent-only";
     panel.hidden = true;
     panel.setAttribute("aria-labelledby", "hermes-operator-title");
-    panel.innerHTML = `<div class="hermes-op-header"><div><h2 id="hermes-operator-title">Hermes is working on…</h2><p>See what Hermes is doing, review exact actions, and inspect the activity trail.</p></div><button type="button" class="btn-link" id="hermes-operator-refresh">Refresh</button></div><div id="hermes-operator-list" class="hermes-op-list" aria-live="polite"></div>`;
+    panel.innerHTML = `<div class="hermes-op-header"><div><h2 id="hermes-operator-title">Cuety is working on…</h2><p>See what Cuety is doing, review exact actions, and inspect the activity trail.</p></div><button type="button" class="btn-link" id="hermes-operator-refresh">Refresh</button></div><div id="hermes-operator-list" class="hermes-op-list" aria-live="polite"></div>`;
     anchor.parentNode.insertBefore(panel, anchor);
     panel.querySelector("#hermes-operator-refresh").addEventListener("click", loadCases);
     return panel;
@@ -302,7 +302,7 @@
       return `<div class="hermes-op-feedback-done">Feedback recorded${saved.outcome ? ` · ${escapeHtml(saved.outcome.replace(/-/g, " "))}` : ""}.</div>`;
     }
     const blocked = feedback.reason === "blocked";
-    const intro = blocked ? "Was it right for FamETC to block this action?" : "Was this Hermes result useful?";
+    const intro = blocked ? "Was it right for FamETC to block this action?" : "Was this Cuety result useful?";
     const buttons = blocked
       ? `<button type="button" class="btn-secondary" data-op-feedback="block-correct">Yes, block was right</button><button type="button" class="btn-secondary" data-op-feedback="block-incorrect">No, it should have run</button>`
       : `<button type="button" class="btn-secondary" data-op-feedback="helpful">Helpful</button><button type="button" class="btn-secondary" data-op-feedback="not-helpful">Not helpful</button>`;
@@ -398,7 +398,7 @@
       const response = await root.fetch("/api/operator/cases?limit=12", { credentials: "same-origin", headers: { Accept: "application/json" } });
       if (response.status === 401 || response.status === 403 || response.status === 404) { panel.hidden = true; return; }
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not load Hermes cases.");
+      if (!response.ok) throw new Error(payload.error || "Could not load Cuety cases.");
       const cases = Array.isArray(payload.cases) ? payload.cases : [];
       const visible = cases.filter((card) => card && (!TERMINAL.has(card.state) || card.state === "failed" || card.evidence && card.evidence.length || card.feedback && card.feedback.required));
       if (!visible.length) { panel.hidden = true; list.innerHTML = ""; return; }

@@ -32,10 +32,10 @@ test("sourceLabel: trip events", () => {
 });
 
 test("sourceLabel: Hermes-created events", () => {
-  assert.equal(sourceLabel({ source: "manual", sourceType: "operator", createdBy: "user_123" }), "Hermes");
-  assert.equal(sourceLabel({ source: "manual", sourceType: "hermes", createdBy: "user_123" }), "Hermes");
-  assert.equal(sourceLabel({ source: "manual", createdBy: "hermes" }), "Hermes");
-  assert.equal(sourceLabel({ source: "hermes" }), "Hermes");
+  assert.equal(sourceLabel({ source: "manual", sourceType: "operator", createdBy: "user_123" }), "Cuety");
+  assert.equal(sourceLabel({ source: "manual", sourceType: "hermes", createdBy: "user_123" }), "Cuety");
+  assert.equal(sourceLabel({ source: "manual", createdBy: "hermes" }), "Cuety");
+  assert.equal(sourceLabel({ source: "hermes" }), "Cuety");
 });
 
 test("sourceLabel: manual events with family member resolution", () => {

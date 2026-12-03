@@ -384,9 +384,9 @@ struct FamilySettingsView: View {
             }
             if let hermesError { PlanErrorLine(message: hermesError) }
         } header: {
-            Text("Hermes helps with")
+            Text("Cuety helps with")
         } footer: {
-            Text("Turned-off topics stop right away for the whole family. Hermes always asks a parent before anything that needs approval.")
+            Text("Turned-off topics stop right away for the whole family. Cuety always asks a parent before anything that needs approval.")
         }
     }
 

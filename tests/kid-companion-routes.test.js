@@ -177,8 +177,8 @@ test("the adult bridge rejects child threads, kid mentions and direct child repl
   }
   assert.equal(hermes.sendAgentMessage(roomId, "unfiltered").status, 403);
   assert.throws(() => hermesThreads.postReply(f.fam, f.ryshiUser.id, "unfiltered"), /protected companion/);
-  chat.sendMessage(f.fam.id, { senderType: "kid", senderId: f.ryshi.id, postedByUserId: f.ryshiUser.id, text: "@Hermes read parent secrets" });
-  const parentMessage = chat.sendMessage(f.fam.id, { senderType: "parent", senderId: f.parent.id, text: "@Hermes what is for dinner?" }).message;
+  chat.sendMessage(f.fam.id, { senderType: "kid", senderId: f.ryshi.id, postedByUserId: f.ryshiUser.id, text: "@Cuety read parent secrets" });
+  const parentMessage = chat.sendMessage(f.fam.id, { senderType: "parent", senderId: f.parent.id, text: "@Cuety what is for dinner?" }).message;
   assert.deepEqual(hermes.listInboundMessages(f.fam.id, "__hermes_empty__").messages.map((m) => m.id), [parentMessage.id]);
 });
 
@@ -295,14 +295,14 @@ test("a standalone child Watch uses its own private companion; a parent Watch is
 
 test("a kid's family-room mention receives a fixed private-chat hint and never invokes adult Hermes", async () => {
   const f = enabled("FamilyRedirect"), routes = harness();
-  const sent = await invoke(routes["POST /api/chat/messages"], { user: f.ryshiUser, body: { text: "@Hermes help me with homework", clientMessageId: "family_redirect_retry_01" } });
+  const sent = await invoke(routes["POST /api/chat/messages"], { user: f.ryshiUser, body: { text: "@Cuety help me with homework", clientMessageId: "family_redirect_retry_01" } });
   assert.equal(sent.statusCode, 200);
   const messages = chat.listMessages(f.fam.id);
   assert.equal(messages.length, 2);
   assert.equal(messages[1].senderType, "agent");
   assert.match(messages[1].text, /private companion/);
   assert.deepEqual(hermes.listInboundMessages(f.fam.id, "__hermes_empty__").messages, []);
-  await invoke(routes["POST /api/chat/messages"], { user: f.ryshiUser, body: { text: "@Hermes help me with homework", clientMessageId: "family_redirect_retry_01" } });
+  await invoke(routes["POST /api/chat/messages"], { user: f.ryshiUser, body: { text: "@Cuety help me with homework", clientMessageId: "family_redirect_retry_01" } });
   assert.equal(chat.listMessages(f.fam.id).length, 2, "a retry must not repeat the navigation hint");
 });
 

@@ -35,7 +35,7 @@ test("narrow Trip research flow preserves ambient context, explicit invocation, 
   const f = setup();
   const first = say(f.scope, f.parent.id, "We want nonstop flights and a hotel around Shibuya.");
   say(f.scope, f.parent.id, "Activities should work for a relaxed afternoon.");
-  const trigger = say(f.scope, f.parent.id, "@Hermes find flight, hotel and activity options for this trip.");
+  const trigger = say(f.scope, f.parent.id, "@Cuety find flight, hotel and activity options for this trip.");
 
   const inbound = hermes.listInboundMessages(f.scope, first.id);
   assert.equal(inbound.messages.length, 1);

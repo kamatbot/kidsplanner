@@ -29,7 +29,7 @@ final class ModelDecodingTests: XCTestCase {
         {
           "messages": [{
             "id": "m_hermes_1", "familyId": "f_1", "senderType": "agent", "senderId": "hermes",
-            "senderName": "Hermes", "text": "Ryshi's school ended now. Arya finishes in 30 min.",
+            "senderName": "Cuety", "text": "Ryshi's school ended now. Arya finishes in 30 min.",
             "card": {
               "type": "hermes-nudge", "id": "home-kid:2026-09-26", "kind": "home-kid", "title": null,
               "lines": ["Paneer wraps · 20 min · you have 7 of 9"],
@@ -609,7 +609,7 @@ final class ModelDecodingTests: XCTestCase {
         let payload = """
         [
           { "roomId": "family", "title": "The Smiths", "kind": "family" },
-          { "roomId": "hermes", "title": "Hermes", "kind": "assistant" },
+          { "roomId": "hermes", "title": "Cuety", "kind": "assistant" },
           { "roomId": "trip:t_1", "tripId": "t_1", "title": "Lisbon 2026", "memberCount": 4, "kind": "trip" }
         ]
         """
@@ -617,7 +617,7 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(rooms.count, 3)
         XCTAssertEqual(rooms[0].kind, "family")
         XCTAssertEqual(rooms[1].roomId, "hermes")
-        XCTAssertEqual(rooms[1].title, "Hermes")
+        XCTAssertEqual(rooms[1].title, "Cuety")
         XCTAssertEqual(rooms[1].kind, "assistant")
         XCTAssertNil(rooms[1].tripId)
         XCTAssertEqual(rooms[2].kind, "trip")

@@ -148,8 +148,8 @@ const CHAT_LONGPOLL_WAIT_S = 25; // must match LONG_POLL_MS in lib/routes/chat.j
 const CHAT_BACKOFF_MS = [2000, 5000, 10000]; // retry backoff on poll errors, capped
 
 /* Hermes private thread — a second room shown in the same dock via the
-   Family|Hermes chips (see switchChatRoom). Kept as its own state so the
-   family room above stays byte-for-byte unchanged while Hermes is active;
+   Family|Cuety chips (see switchChatRoom). Kept as its own state so the
+   family room above stays byte-for-byte unchanged while Cuety is active;
    see docs/HERMES-THREADS-CONTRACT.md. */
 let chatActiveRoom  = 'family'; // 'family' | 'hermes' — which room #chat-messages shows
 let chatRoomDot     = { family: false, hermes: false }; // unread dot on the inactive chip
@@ -901,7 +901,7 @@ function renderHermesLoading(card, message) {
   const requestId = hermesCardRequest(card);
   card._hermesActionPending = true;
   delete card.dataset.hermesOneTime;
-  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Hermes assistant</h4>
+  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Assistant gateway</h4>
     <p class="text-muted" style="margin:0">${message || 'Loading connection status…'}</p>`;
   return requestId;
 }
@@ -913,18 +913,18 @@ function renderHermesConnectionState(card, connection, oneTime) {
   const oneTimeHtml = oneTime ? `
     <div class="invite-box" style="margin-top:14px">
       <p style="margin:0 0 6px;font-weight:700">Save this token now — it won’t be shown again.</p>
-      <p class="text-muted" style="margin:0 0 12px">Install and configure the existing <code>integrations/hermes/fametc/README.md</code> adapter, then restart Hermes.</p>
+      <p class="text-muted" style="margin:0 0 12px">Install and configure the existing <code>integrations/hermes/fametc/README.md</code> adapter, then restart the assistant gateway.</p>
       <div class="form-group" style="margin-bottom:10px">
         <label for="hermes-api-url">API URL</label>
         <div class="invite-code-row">
-          <input type="text" readonly autocomplete="off" data-hermes-value="api-url" id="hermes-api-url" value="${esc(oneTime.apiBaseUrl)}" aria-label="Hermes API URL" style="flex:1;min-width:240px">
+          <input type="text" readonly autocomplete="off" data-hermes-value="api-url" id="hermes-api-url" value="${esc(oneTime.apiBaseUrl)}" aria-label="Assistant gateway API URL" style="flex:1;min-width:240px">
           <button type="button" class="btn-secondary" data-hermes-copy="api-url">Copy URL</button>
         </div>
       </div>
       <div class="form-group" style="margin-bottom:0">
         <label for="hermes-token">Bearer token</label>
         <div class="invite-code-row">
-          <input type="text" readonly autocomplete="off" data-hermes-value="token" id="hermes-token" value="${esc(oneTime.token)}" aria-label="Hermes bearer token">
+          <input type="text" readonly autocomplete="off" data-hermes-value="token" id="hermes-token" value="${esc(oneTime.token)}" aria-label="Assistant gateway bearer token">
           <button type="button" class="btn-secondary" data-hermes-copy="token">Copy token</button>
         </div>
       </div>
@@ -932,25 +932,25 @@ function renderHermesConnectionState(card, connection, oneTime) {
 
   card.dataset.hermesOneTime = oneTime ? 'true' : 'false';
   card.innerHTML = connected ? `
-    <h4 style="margin-bottom:6px">🤖 Hermes assistant</h4>
-    <p class="text-muted" style="margin:0 0 10px">One family connection covers Family chat and every authorized Trip room. Hermes replies when a human mentions <strong>@Hermes</strong>.</p>
+    <h4 style="margin-bottom:6px">🤖 Assistant gateway</h4>
+    <p class="text-muted" style="margin:0 0 10px">One family connection covers Family chat and every authorized Trip room. Cuety replies when a human mentions <strong>@Cuety</strong>.</p>
     <p class="text-muted" style="margin:0 0 12px">Connected ${connectedAt}</p>
     <div class="invite-code-row">
       <button type="button" class="btn-secondary" data-hermes-action="rotate">Rotate token</button>
       <button type="button" class="btn-link-danger" data-hermes-action="disconnect">Disconnect</button>
     </div>
     ${oneTimeHtml}` : `
-    <h4 style="margin-bottom:6px">🤖 Hermes assistant</h4>
-    <p class="text-muted" style="margin:0 0 12px">Connect one user-owned Hermes gateway for Family chat and authorized Trip rooms. It only receives messages that mention <strong>@Hermes</strong>.</p>
-    <button type="button" class="btn-primary" data-hermes-action="connect">Connect Hermes</button>`;
+    <h4 style="margin-bottom:6px">🤖 Assistant gateway</h4>
+    <p class="text-muted" style="margin:0 0 12px">Connect one user-owned assistant gateway for Family chat and authorized Trip rooms. It only receives messages that mention <strong>@Cuety</strong>.</p>
+    <button type="button" class="btn-primary" data-hermes-action="connect">Connect assistant gateway</button>`;
   bindHermesCardActions(card);
 }
 
 function renderHermesStatusError(card) {
   card._hermesActionPending = false;
   card.dataset.hermesOneTime = 'false';
-  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Hermes assistant</h4>
-    <p class="text-muted" style="margin:0 0 12px">Could not load the Hermes connection status.</p>
+  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Assistant gateway</h4>
+    <p class="text-muted" style="margin:0 0 12px">Could not load the assistant gateway connection status.</p>
     <button type="button" class="btn-secondary" data-hermes-action="retry">Try again</button>`;
   bindHermesCardActions(card);
 }
@@ -961,7 +961,7 @@ async function renderHermesConnectionCard() {
   if (!card || card._hermesActionPending || card.dataset.hermesOneTime === 'true') return;
 
   const requestId = hermesCardRequest(card);
-  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Hermes assistant</h4>
+  card.innerHTML = `<h4 style="margin-bottom:6px">🤖 Assistant gateway</h4>
     <p class="text-muted" style="margin:0">Loading connection status…</p>`;
   try {
     const result = await window.auth.getHermesConnection();
@@ -970,55 +970,55 @@ async function renderHermesConnectionCard() {
   } catch (err) {
     if (!hermesCardIsCurrent(card, requestId)) return;
     renderHermesStatusError(card);
-    toast('❌ ' + ((err && err.message) || 'Could not load Hermes connection status.'));
+    toast('❌ ' + ((err && err.message) || 'Could not load assistant gateway connection status.'));
   }
 }
 
 async function handleHermesConnect(rotate) {
   if (isKidSession() || !currentFamily || !window.auth || !window.auth.connectHermes) return;
-  if (rotate && !confirm('Rotate the Hermes token? The current token will stop working immediately.')) return;
+  if (rotate && !confirm('Rotate the assistant gateway token? The current token will stop working immediately.')) return;
 
   const card = ensureHermesConnectionCard();
   if (!card) return;
-  const requestId = renderHermesLoading(card, rotate ? 'Rotating the Hermes token…' : 'Creating the Hermes connection…');
+  const requestId = renderHermesLoading(card, rotate ? 'Rotating the assistant gateway token…' : 'Creating the assistant gateway connection…');
   try {
     const result = await window.auth.connectHermes();
     if (!result || !result.token || !result.apiBaseUrl || !result.connection) {
-      throw new Error('The server did not return complete Hermes connection details.');
+      throw new Error('The server did not return complete assistant gateway connection details.');
     }
     if (!hermesCardIsCurrent(card, requestId)) return;
     renderHermesConnectionState(card, result.connection, {
       apiBaseUrl: result.apiBaseUrl,
       token: result.token,
     });
-    toast(rotate ? 'Hermes token rotated.' : 'Hermes connected.');
+    toast(rotate ? 'Assistant gateway token rotated.' : 'Assistant gateway connected.');
   } catch (err) {
     if (hermesCardIsCurrent(card, requestId)) {
       card._hermesActionPending = false;
       renderHermesConnectionCard();
     }
-    toast('❌ ' + ((err && err.message) || 'Could not connect Hermes.'));
+    toast('❌ ' + ((err && err.message) || 'Could not connect the assistant gateway.'));
   }
 }
 
 async function handleHermesDisconnect() {
   if (isKidSession() || !currentFamily || !window.auth || !window.auth.disconnectHermes) return;
-  if (!confirm('Disconnect Hermes? The current gateway token will stop working immediately.')) return;
+  if (!confirm('Disconnect the assistant gateway? The current gateway token will stop working immediately.')) return;
 
   const card = ensureHermesConnectionCard();
   if (!card) return;
-  const requestId = renderHermesLoading(card, 'Disconnecting Hermes…');
+  const requestId = renderHermesLoading(card, 'Disconnecting the assistant gateway…');
   try {
     await window.auth.disconnectHermes();
     if (!hermesCardIsCurrent(card, requestId)) return;
     renderHermesConnectionState(card, null, null);
-    toast('Hermes disconnected.');
+    toast('Assistant gateway disconnected.');
   } catch (err) {
     if (hermesCardIsCurrent(card, requestId)) {
       card._hermesActionPending = false;
       renderHermesConnectionCard();
     }
-    toast('❌ ' + ((err && err.message) || 'Could not disconnect Hermes.'));
+    toast('❌ ' + ((err && err.message) || 'Could not disconnect the assistant gateway.'));
   }
 }
 
@@ -3453,7 +3453,7 @@ function kidColorFor(kidProfileId) {
 }
 
 function chatSenderName(msg) {
-  if (msg.senderType === 'agent') return msg.senderName || 'Hermes';
+  if (msg.senderType === 'agent') return 'Cuety';
   if (msg.senderType === 'kid') {
     const kids = (currentFamily && currentFamily.kids) || [];
     const k = kids.find((x) => x.id === msg.senderId);
@@ -3499,7 +3499,7 @@ function renderMealPlanReviewAction(msg) {
     <span class="chat-card-icon" aria-hidden="true">🍽️</span>
     <div class="chat-card-body">
       <div class="chat-card-label">Meal plan ready</div>
-      <div class="chat-card-summary">Hermes prepared a menu for your family.</div>
+      <div class="chat-card-summary">Cuety prepared a menu for your family.</div>
       <button type="button" class="btn-primary" style="margin-top:8px" onclick="openMealPlanReviewFromChatMessage('${messageId}')" aria-controls="meal-plan-review-modal">Review &amp; add to Meals</button>
     </div>
   </div>`;
@@ -4354,7 +4354,7 @@ function setupChatRealtimeNudges() {
 
 /* ============================================================
    HERMES THREAD — private per-user assistant room, shown in the same
-   dock as family chat via the Family|Hermes chips (see switchChatRoom
+   dock as family chat via the Family|Cuety chips (see switchChatRoom
    and index.html's .chat-room-switch). Mirrors the family long-poll/
    merge/send shape above with its own state, so family chat is never
    touched by anything here. Contract: docs/HERMES-THREADS-CONTRACT.md.
@@ -4433,7 +4433,7 @@ function companionAvatar(avatar, color) {
 function updateCompanionIdentity() {
   const kid = isKidSession();
   const profile = ownCompanionProfile();
-  const name = kid ? (profile?.name || 'Your companion') : 'Hermes';
+  const name = kid ? (profile?.name || 'Your companion') : 'Cuety';
   const header = document.querySelector('#tab-hermes .hermes-page-header');
   if (header) {
     header.querySelector('.page-title').textContent = name;
@@ -4441,7 +4441,7 @@ function updateCompanionIdentity() {
       ? 'AI helper · your private chat' : 'Your private assistant · only you see this thread';
   }
   const roomTab = document.getElementById('chat-room-tab-hermes');
-  if (roomTab?.firstChild) roomTab.firstChild.textContent = kid ? (profile?.name || 'Companion') : 'Hermes';
+  if (roomTab?.firstChild) roomTab.firstChild.textContent = kid ? (profile?.name || 'Companion') : 'Cuety';
   const disabled = kid && !profile?.enabled;
   ['hermes-page-input', ...(chatActiveRoom === 'hermes' ? ['chat-input'] : [])].forEach(id => {
     const input = document.getElementById(id);
@@ -4626,7 +4626,7 @@ async function hermesApi(path, opts) {
 
 function renderHermesUnavailableNotice() {
   const el = document.getElementById('chat-messages');
-  if (el) el.innerHTML = '<p class="text-muted chat-empty">Hermes isn’t available right now.</p>';
+  if (el) el.innerHTML = '<p class="text-muted chat-empty">Cuety isn’t available right now.</p>';
 }
 
 async function loadHermesMessages() {
@@ -4858,7 +4858,7 @@ function renderHermesMessages() {
   if (!el) return;
   const wasAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   if (!hermesMessages.length) {
-    el.innerHTML = `<p class="text-muted chat-empty">${hermesLoaded ? (isKidSession() ? 'Ask a question, explore an idea or work through a homework hint together.' : 'Ask Hermes anything about your family’s day.') : 'Loading…'}</p>`;
+    el.innerHTML = `<p class="text-muted chat-empty">${hermesLoaded ? (isKidSession() ? 'Ask a question, explore an idea or work through a homework hint together.' : 'Ask Cuety anything about your family’s day.') : 'Loading…'}</p>`;
     return;
   }
   el.innerHTML = hermesMessages.map((m) => renderHermesMessage(m)).join('');
@@ -4890,7 +4890,7 @@ function switchChatRoom(room) {
   // Voice messages are Family-only: drop an in-progress recording on leaving.
   if (hide && typeof FamChatVoice !== 'undefined') FamChatVoice.cancel();
   const input = document.getElementById('chat-input');
-  if (input) input.placeholder = hide ? 'Message Hermes…' : 'Message the family…';
+  if (input) input.placeholder = hide ? 'Message Cuety…' : 'Message the family…';
   if (hide) {
     if (isKidSession()) loadCompanionSettings(true);
     renderHermesMessages();
@@ -4970,9 +4970,9 @@ function renderHermesPage() {
 
   const el = document.getElementById('hermes-page-messages');
   if (!el) return;
-  if (!hermesAvailable) { el.innerHTML = '<p class="text-muted chat-empty">Hermes isn’t available right now.</p>'; return; }
+  if (!hermesAvailable) { el.innerHTML = '<p class="text-muted chat-empty">Cuety isn’t available right now.</p>'; return; }
   if (!hermesMessages.length) {
-    el.innerHTML = `<p class="text-muted chat-empty">${hermesLoaded ? (isKidSession() ? 'Ask a question, explore an idea or work through a homework hint together.' : 'Hermes checks in here about the topics your family chooses in Settings → Connections. You can also ask it anything.') : 'Loading…'}</p>`;
+    el.innerHTML = `<p class="text-muted chat-empty">${hermesLoaded ? (isKidSession() ? 'Ask a question, explore an idea or work through a homework hint together.' : 'Cuety checks in here about the topics your family chooses in Settings → Connections. You can also ask it anything.') : 'Loading…'}</p>`;
     return;
   }
   // Auto-scroll to bottom when the tab is freshly opened (scrollHeight/

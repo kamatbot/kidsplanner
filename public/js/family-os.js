@@ -732,11 +732,11 @@
         method: "POST",
         body: JSON.stringify({ actionId }),
       });
-      notify("Updated Hermes item");
+      notify("Updated Cuety item");
       if (typeof loadHermesMessages === "function") await loadHermesMessages();
       await refresh(true);
     } catch (err) {
-      notify(err.message || "Could not update Hermes item");
+      notify(err.message || "Could not update Cuety item");
     }
   }
 

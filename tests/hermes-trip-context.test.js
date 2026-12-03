@@ -39,11 +39,11 @@ function sendHuman(scope, userId, text) {
   return result.message;
 }
 
-test("Trip context carries ambient crew chat while only @Hermes creates an inbound agent turn", () => {
+test("Trip context carries ambient crew chat while only @Cuety creates an inbound agent turn", () => {
   const f = fixture();
   const ambient1 = sendHuman(f.scope, f.parent.id, "Let's stay in Shibuya and avoid red-eye flights.");
   const ambient2 = sendHuman(f.scope, f.parent.id, "A hotel with a pool would be nice.");
-  const trigger = sendHuman(f.scope, f.parent.id, "@Hermes find three good flight options from Bangkok.");
+  const trigger = sendHuman(f.scope, f.parent.id, "@Cuety find three good flight options from Bangkok.");
 
   const result = hermes.listInboundMessages(f.scope, ambient1.id);
   assert.equal(result.messages.length, 1);
@@ -56,6 +56,10 @@ test("Trip context carries ambient crew chat while only @Hermes creates an inbou
   );
   assert.equal(result.messages[0].tripContext.chat.messages[0].mentionsHermes, false);
   assert.equal(result.messages[0].tripContext.chat.messages[2].mentionsHermes, true);
+  // Legacy alias: installed iOS builds still send @Hermes.
+  assert.equal(hermes.isHermesMention("hi @Hermes"), true);
+  assert.equal(hermes.isHermesMention("hi @cuety"), true);
+  assert.equal(hermes.isHermesMention("mail@Cuety.com"), false);
 });
 
 test("Trip prompt serialization cannot be terminated by traveler-authored markup", () => {
@@ -70,7 +74,7 @@ test("aggregate context truncation keeps the newest crew decisions and invocatio
   const f = fixture();
   const first = sendHuman(f.scope, f.parent.id, `old constraint ${"x".repeat(1100)}`);
   for (let index = 0; index < 55; index += 1) sendHuman(f.scope, f.parent.id, `crew update ${index} ${"y".repeat(1100)}`);
-  const trigger = sendHuman(f.scope, f.parent.id, "@Hermes use the latest context to find hotels.");
+  const trigger = sendHuman(f.scope, f.parent.id, "@Cuety use the latest context to find hotels.");
 
   const context = tripHermesContext.buildTripContext(f.trip.id);
   assert.equal(context.chat.truncated, true);

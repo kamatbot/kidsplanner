@@ -163,9 +163,9 @@ test("'undo that' restores an updated to-do through the tool", async () => {
     toolUse("undo_last", {}), say_("Undone."),
   ]);
   try {
-    await assistant.respond({ fam, scopeKey: fam.id, message: say(fam.id, parent, "@Hermes mark milk done, oat milk") });
+    await assistant.respond({ fam, scopeKey: fam.id, message: say(fam.id, parent, "@Cuety mark milk done, oat milk") });
     assert.equal(actions.getById(fam.id, todo.id).status, "done");
-    await assistant.respond({ fam, scopeKey: fam.id, message: say(fam.id, parent, "@Hermes undo that") });
+    await assistant.respond({ fam, scopeKey: fam.id, message: say(fam.id, parent, "@Cuety undo that") });
   } finally { claude.restore(); }
   const back = actions.getById(fam.id, todo.id);
   assert.equal(back.title, "Buy milk");

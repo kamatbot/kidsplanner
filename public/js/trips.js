@@ -2045,7 +2045,7 @@ function renderTripItineraryReviewAction(message) {
     <span class="chat-card-icon" aria-hidden="true">🗺️</span>
     <div class="chat-card-body">
       <div class="chat-card-label">Itinerary ready</div>
-      <div class="chat-card-summary">Hermes prepared a Trip itinerary.</div>
+      <div class="chat-card-summary">Cuety prepared a Trip itinerary.</div>
       <button type="button" class="btn-primary" style="margin-top:8px" onclick="openTripItineraryReviewFromChatMessage(decodeURIComponent('${messageId}'))" aria-controls="trip-itinerary-review-modal">Review &amp; add to Itinerary</button>
     </div>
   </div>`;

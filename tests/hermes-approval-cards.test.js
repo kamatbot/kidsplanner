@@ -78,7 +78,7 @@ test("an approval request reaches every parent's Hermes thread with the exact pr
     const card = approvalCard(parent.id, approval.id);
     assert.ok(card, "each parent gets the card");
     assert.equal(card.senderType, "agent");
-    assert.equal(card.text, "Hermes needs your OK to add “Science fair” to the calendar.");
+    assert.equal(card.text, "Cuety needs your OK to add “Science fair” to the calendar.");
     assert.deepEqual(card.card.lines, ["When · Thu, Oct 1 · 16:00–17:00", "For · Taylor", "Notes · Bring the volcano model"]);
     assert.deepEqual(card.card.actions.map((a) => [a.id, a.style]), [["approve", "primary"], ["reject", "secondary"]]);
     assert.equal(card.card.data.actionHash, approval.actionHash);

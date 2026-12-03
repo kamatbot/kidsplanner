@@ -195,6 +195,7 @@ final class AppStore {
     /// (messages otherwise carry only ids). Kids resolve via kid profiles;
     /// parents via `family.parents`.
     func senderName(for m: ChatMessage) -> String {
+        if m.senderType == "agent", m.senderName?.isEmpty != false || m.senderName == "Hermes" { return "Cuety" }
         if let name = m.senderName, !name.isEmpty { return name }
         if m.senderType == "kid" {
             return family?.kids.first { $0.id == m.senderId }?.name ?? "Kid"
@@ -2008,11 +2009,11 @@ final class AppStore {
         if ProcessInfo.processInfo.environment["FAM_MOCK_CHAT_ROOMS"] == "1",
            messagesByRoom["hermes"] == nil {
             chatRooms = [ChatRoom(roomId: familyRoomId, title: "Family", kind: "family"),
-                         ChatRoom(roomId: "hermes", title: "Hermes", kind: "assistant"),
+                         ChatRoom(roomId: "hermes", title: "Cuety", kind: "assistant"),
                          ChatRoom(roomId: "trip:qa", tripId: "qa", title: "Weekend away", kind: "trip")]
             messagesByRoom["hermes"] = (0..<3).map { i in
                 ChatMessage(id: "hermes-\(i)", familyId: famId, senderType: "agent", senderId: "hermes",
-                            text: "Private Hermes message \(i)", createdAt: "2026-01-01T11:0\(i):00.000Z", deleted: false, flagged: false)
+                            text: "Private Cuety message \(i)", createdAt: "2026-01-01T11:0\(i):00.000Z", deleted: false, flagged: false)
             }
             messagesByRoom["trip:qa"] = (0..<2).map { i in
                 ChatMessage(id: "trip-\(i)", familyId: "trip:qa", senderType: "parent", senderId: "u_qa_other",

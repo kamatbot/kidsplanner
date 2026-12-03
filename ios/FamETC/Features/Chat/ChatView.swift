@@ -70,7 +70,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
     private var accountCompanionScope: KidCompanionScope? { KidCompanionScope.current(in: store) }
     private var companionScope: KidCompanionScope? { isHermesRoom ? accountCompanionScope : nil }
     private var companionProfile: KidCompanionProfile? { companion.scope == companionScope ? companion.profile : nil }
-    private var helperName: String { isKidHermesRoom ? (companionProfile?.name ?? "Your AI helper") : "Hermes" }
+    private var helperName: String { isKidHermesRoom ? (companionProfile?.name ?? "Your AI helper") : "Cuety" }
     private var currentMessages: [ChatMessage] { store.messagesByRoom[roomId] ?? [] }
     private var draft: String {
         get { drafts[roomId, default: ""] }
@@ -337,7 +337,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
             else if isFamilyRoom {
                 emptyState(icon: "bubble.left.and.bubble.right", title: "No messages yet", detail: "Say hi to the family! 👋")
             } else if isHermesRoom {
-                emptyState(icon: "sparkles", title: isKidHermesRoom ? "Meet your AI helper" : "Your private thread", detail: isKidHermesRoom ? "Explore ideas, ask questions and work through homework with hints. AI can make mistakes." : "Ask Hermes anything — just the two of you.")
+                emptyState(icon: "sparkles", title: isKidHermesRoom ? "Meet your AI helper" : "Your private thread", detail: isKidHermesRoom ? "Explore ideas, ask questions and work through homework with hints. AI can make mistakes." : "Ask Cuety anything — just the two of you.")
             } else {
                 emptyState(icon: "airplane", title: "No messages yet", detail: "Say hi to the crew! ✈️")
             }

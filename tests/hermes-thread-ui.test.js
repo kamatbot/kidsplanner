@@ -254,7 +254,7 @@ test('switchChatRoom(\'hermes\') (still used by the chat dock\'s Family|Hermes c
   assert.equal(store.get('chat-emoji-btn').hidden, true);
   assert.equal(store.get('chat-gif-btn').hidden, true);
   assert.equal(store.get('chat-media-btn').hidden, true);
-  assert.equal(store.get('chat-input').placeholder, 'Message Hermes…');
+  assert.equal(store.get('chat-input').placeholder, 'Message Cuety…');
   assert.equal(loads, 1); // not yet loaded -> fetched
   assert.equal(scrolls, 1);
 });
