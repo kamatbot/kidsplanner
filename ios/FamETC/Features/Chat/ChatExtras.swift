@@ -35,8 +35,8 @@ func famAvatar(senderType: String, id: String) -> String {
     return set[abs(stableHash(id)) % set.count]
 }
 
-/// "HELPER" tag shown next to "Hermes" for any senderType == "agent" message,
-/// in every room it appears — not just the private Hermes thread
+/// "HELPER" tag shown next to "Cuety" for any senderType == "agent" message,
+/// in every room it appears — not just the private Cuety thread
 /// (docs/HERMES-THREADS-CONTRACT.md §2).
 struct HelperTag: View {
     var body: some View {

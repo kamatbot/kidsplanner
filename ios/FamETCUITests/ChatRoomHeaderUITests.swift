@@ -30,7 +30,7 @@ final class ChatRoomHeaderUITests: XCTestCase {
         capture("room-tabs-before-reading")
 
         tap(hermes, in: app)
-        XCTAssertTrue(app.staticTexts["Private Hermes message 2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Private Cuety message 2"].waitForExistence(timeout: 5))
         XCTAssertTrue(hermes.isSelected)
         XCTAssertEqual(hermes.value as? String, "No unread messages")
         XCTAssertEqual(trip.value as? String, "1 unread message", "Reading Hermes must not clear a trip")

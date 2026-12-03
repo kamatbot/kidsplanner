@@ -1,6 +1,6 @@
 "use strict";
 
-// Operator approvals delivered as Hermes-thread cards (docs/HERMES-THREADS-CONTRACT.md §7).
+// Operator approvals delivered as Cuety-thread cards (docs/HERMES-THREADS-CONTRACT.md §7).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -69,7 +69,7 @@ function press(ctx, user, message, actionId) {
   return hermesThreads.applyAction({ fam: family.getFamily(ctx.fam.id), member: hermesThreads.memberFor(family.getFamily(ctx.fam.id), user.id), messageId: message.id, actionId });
 }
 
-test("an approval request reaches every parent's Hermes thread with the exact proposal", async (t) => {
+test("an approval request reaches every parent's Cuety thread with the exact proposal", async (t) => {
   if (!hasSqlite()) return t.skip("better-sqlite3 is optional on this host");
   const ctx = setup();
   pushes.length = 0;
@@ -78,7 +78,7 @@ test("an approval request reaches every parent's Hermes thread with the exact pr
     const card = approvalCard(parent.id, approval.id);
     assert.ok(card, "each parent gets the card");
     assert.equal(card.senderType, "agent");
-    assert.equal(card.text, "Hermes needs your OK to add “Science fair” to the calendar.");
+    assert.equal(card.text, "Cuety needs your OK to add “Science fair” to the calendar.");
     assert.deepEqual(card.card.lines, ["When · Thu, Oct 1 · 16:00–17:00", "For · Taylor", "Notes · Bring the volcano model"]);
     assert.deepEqual(card.card.actions.map((a) => [a.id, a.style]), [["approve", "primary"], ["reject", "secondary"]]);
     assert.equal(card.card.data.actionHash, approval.actionHash);
@@ -125,7 +125,7 @@ test("Reject settles both cards; a stale or expired card explains itself instead
   assert.deepEqual([expiredTap.message.card.state.status, expiredTap.message.card.state.label], ["dismissed", "This approval expired"]);
 });
 
-test("deciding on web Today settles the Hermes-thread cards too", async (t) => {
+test("deciding on web Today settles the Cuety-thread cards too", async (t) => {
   if (!hasSqlite()) return t.skip("better-sqlite3 is optional on this host");
   const ctx = setup();
   const approval = requestApproval(ctx);

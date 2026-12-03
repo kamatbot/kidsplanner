@@ -296,7 +296,7 @@ struct ChatComposerAddMenu: View {
     let canBuzz: Bool
     let canSend: Bool
     let sendingMessage: Bool
-    /// False for the Hermes room (text only, docs/HERMES-THREADS-CONTRACT.md
+    /// False for the Cuety room (text only, docs/HERMES-THREADS-CONTRACT.md
     /// §3/§4): hides the "+" menu entirely, so Buzz/GIF/photos/camera/files
     /// are all unreachable together rather than gated one by one.
     var attachmentsEnabled: Bool = true
@@ -306,7 +306,7 @@ struct ChatComposerAddMenu: View {
     let onBuzz: () -> Void
     let onSend: (ChatPickedAttachment) async throws -> Void
     /// Voice messages (docs/VOICE-MESSAGES.md). Nil, or `attachmentsEnabled`
-    /// false (Hermes), hides the microphone.
+    /// false (Cuety), hides the microphone.
     var onSendVoice: ((ChatPickedAttachment) async throws -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

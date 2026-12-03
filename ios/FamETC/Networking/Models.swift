@@ -51,7 +51,7 @@ struct ParentInvite: Decodable, Equatable {
     let expiresAt: String
 }
 
-/// `GET|PUT /api/hermes/settings` (parents, full plan) — which topics Hermes may help the family with.
+/// `GET|PUT /api/hermes/settings` (parents, full plan) — which topics Cuety may help the family with.
 /// Decoded tolerantly: unknown keys are ignored, missing keys fall back to the defaults below.
 struct HermesSettings: Decodable, Equatable {
     struct HelpsWith: Decodable, Equatable {
@@ -115,7 +115,7 @@ struct KidSetupCode: Codable, Equatable {
 
 /// A structured chat card: family homework/event references are tappable;
 /// trip-* cards are informational timeline updates with category styling;
-/// hermes-nudge cards are the private Hermes thread's actionable prompts
+/// hermes-nudge cards are the private Cuety thread's actionable prompts
 /// (docs/HERMES-THREADS-CONTRACT.md §3).
 struct ChatCard: Codable, Equatable {
     let type: String   // "homework" | "event" | "trip-flight" | "hermes-nudge" | ...
@@ -227,7 +227,7 @@ struct ChatReaction: Codable, Equatable {
 let familyRoomId = "family"
 
 /// One chat room (`GET /api/chat/rooms`): the family thread, the private
-/// per-user Hermes thread (roomId "hermes"), or a per-trip thread scoped
+/// per-user Cuety thread (roomId "hermes"), or a per-trip thread scoped
 /// `"trip:<tripId>"`. Drives the iOS Chat tab's room list once a user has
 /// more than the family room.
 struct ChatRoom: Decodable, Identifiable {
@@ -237,7 +237,7 @@ struct ChatRoom: Decodable, Identifiable {
     var memberCount: Int? = nil
     /// "family" | "assistant" | "trip" (docs/HERMES-THREADS-CONTRACT.md §1).
     /// Optional/additive — clients must ignore unknown keys, and a
-    /// pre-Hermes server response simply omits it.
+    /// pre-Cuety server response simply omits it.
     var kind: String? = nil
 
     var id: String { roomId }
@@ -723,7 +723,7 @@ struct ChatReadsResponse: Codable { var reads: [ChatRead] }
 struct ChatPage { var messages: [ChatMessage]; var reads: [ChatRead]? = nil; var updated: [ChatMessage] = [] }
 struct MessageResponse: Codable { var message: ChatMessage }
 /// `POST /api/hermes/thread/messages/:messageId/actions` (docs/HERMES-THREADS-CONTRACT.md §2):
-/// `message` is the tapped card, updated; `messages` are new Hermes follow-ups to append.
+/// `message` is the tapped card, updated; `messages` are new Cuety follow-ups to append.
 struct HermesNudgeActionResponse: Codable { var message: ChatMessage; var messages: [ChatMessage] }
 struct OKResponse: Codable { var ok: Bool }
 
@@ -777,7 +777,7 @@ struct MenuEntry: Codable, Identifiable {
     var isCooked: Bool { cookedAt != nil }
 }
 
-/// One menu entry proposed by Hermes for `POST /api/meals/menu/import-chat/:messageId/preview`.
+/// One menu entry proposed by Cuety for `POST /api/meals/menu/import-chat/:messageId/preview`.
 struct MealPlanPreviewItem: Codable, Identifiable {
     let key: String
     var date: String
@@ -799,7 +799,7 @@ struct MealPlanConflict: Codable, Identifiable {
     var id: String { key }
 }
 
-/// A menu entry Hermes cannot import, with the server-provided reason.
+/// A menu entry Cuety cannot import, with the server-provided reason.
 struct MealPlanBlocked: Codable, Identifiable {
     let key: String
     var date: String
@@ -866,7 +866,7 @@ struct MealPlanImportResponse: Codable {
 
 // MARK: - Trip itinerary import (Trip chat)
 
-/// One itinerary item proposed by Hermes for a native Trip-chat review.
+/// One itinerary item proposed by Cuety for a native Trip-chat review.
 /// Import responses contain persisted itinerary rows with `id` instead of the
 /// preview-only `key`; decoding that id as the key keeps this DTO usable for
 /// both frozen response shapes without introducing a native Trip model.

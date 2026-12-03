@@ -125,7 +125,7 @@ test('an approval row shows its proposal lines (at most 3); other kinds stay tex
   vm.createContext(c);
   vm.runInContext(fn('renderHermesPendingRow'), c);
 
-  const approval = { id: 'm9', text: 'Hermes needs your OK to add “Science fair” to the calendar.', card: { type: 'hermes-nudge', kind: 'approval', lines: ['When · Thu, Oct 1 · 16:00–17:00', 'For · Taylor', 'Notes · Bring the model', 'Extra'], actions: [{ id: 'approve' }, { id: 'reject' }], state: { status: 'open' } } };
+  const approval = { id: 'm9', text: 'Cuety needs your OK to add “Science fair” to the calendar.', card: { type: 'hermes-nudge', kind: 'approval', lines: ['When · Thu, Oct 1 · 16:00–17:00', 'For · Taylor', 'Notes · Bring the model', 'Extra'], actions: [{ id: 'approve' }, { id: 'reject' }], state: { status: 'open' } } };
   const html = c.renderHermesPendingRow(approval);
   assert.match(html, /hermes-pending-lines/);
   assert.ok(html.includes('When · Thu, Oct 1 · 16:00–17:00') && html.includes('Notes · Bring the model'));
@@ -182,7 +182,7 @@ test('renderHermesPage is a no-op while the tab is inactive, and shows the empty
 
   active = true;
   c.renderHermesPage();
-  assert.match(messagesEl.innerHTML, /Hermes checks in here/);
+  assert.match(messagesEl.innerHTML, /Cuety checks in here/);
   assert.equal(pending.hidden, true); // no actionable cards
 });
 
@@ -198,7 +198,7 @@ test('renderHermesPage shows the unavailable notice when hermesAvailable is fals
   vm.runInContext(fn('renderHermesPage'), c);
 
   c.renderHermesPage();
-  assert.match(messagesEl.innerHTML, /Hermes isn.t available right now\./);
+  assert.match(messagesEl.innerHTML, /Cuety isn.t available right now\./);
 });
 
 test('the ?chat=hermes deep link calls switchNavTab(\'hermes\') from init(), replacing the old dock/slide-over open', async () => {

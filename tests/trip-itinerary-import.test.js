@@ -216,7 +216,7 @@ test("Trip itinerary parser handles row and daypart tables deterministically", (
   ]);
 });
 
-test("Trip itinerary parser handles conservative Hanoi prose and Hermes preview/import", async () => {
+test("Trip itinerary parser handles conservative Hanoi prose and Cuety preview/import", async () => {
   const itinerary = hanoiProseItinerary();
   const tripContext = { startDate: "2026-09-01", endDate: "2026-09-05" };
   assert.equal(tripItineraryImport.isParseable(itinerary, tripContext), true);
@@ -426,7 +426,7 @@ test("Trip itinerary import enforces trip source and permissions, and preserves 
 
     const human = chat.sendMessage(`trip:${trip.id}`, { senderType: "member", senderId: owner.id, text: rowTable() }).message;
     const unavailableIds = [familySource.id, foreignSource.id, wrongCard.id, missingCard.id, system.id, deleted.id, human.id];
-    const expectedUnavailable = { error: "That Hermes itinerary message is unavailable." };
+    const expectedUnavailable = { error: "That Cuety itinerary message is unavailable." };
     for (const messageId of unavailableIds) {
       for (const routeKey of [
         "POST /api/trips/:tripId/itinerary/import-chat/:messageId/preview",

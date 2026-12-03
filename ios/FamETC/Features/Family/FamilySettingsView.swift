@@ -4,7 +4,7 @@ import UserNotifications
 
 // Native Family & account settings, opened from Today (App Store 5.1.1(v)).
 // Family name · parents (invite a co-parent) · kids (add, rename, remove, show a sign-in code) ·
-// Hermes topics · sign-in and recovery codes · notifications · sign out · delete account.
+// Cuety topics · sign-in and recovery codes · notifications · sign out · delete account.
 
 struct FamilySettingsView: View {
     @Environment(AppStore.self) private var store
@@ -356,7 +356,7 @@ struct FamilySettingsView: View {
         }
     }
 
-    // MARK: Hermes helps with
+    // MARK: Cuety helps with
 
     private static let hermesTopics: [(key: String, title: String, detail: String)] = [
         ("schoolDay", "School day updates", "When lessons and activities end, so you know who's coming home."),
@@ -384,9 +384,9 @@ struct FamilySettingsView: View {
             }
             if let hermesError { PlanErrorLine(message: hermesError) }
         } header: {
-            Text("Hermes helps with")
+            Text("Cuety helps with")
         } footer: {
-            Text("Turned-off topics stop right away for the whole family. Hermes always asks a parent before anything that needs approval.")
+            Text("Turned-off topics stop right away for the whole family. Cuety always asks a parent before anything that needs approval.")
         }
     }
 

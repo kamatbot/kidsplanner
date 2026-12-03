@@ -206,7 +206,7 @@
     return api("/api/family/members/" + encodeURIComponent(userId), { method: "DELETE" });
   }
 
-  /* ---------- family-scoped Hermes connection ---------- */
+  /* ---------- family-scoped Cuety connection ---------- */
   async function getHermesConnection() {
     return api("/api/hermes/connect", { method: "GET" });
   }

@@ -134,7 +134,7 @@ test('a non-open hermes-nudge action POSTs to the actions endpoint, replaces the
     fetch: async (url, opts) => { calls.push({ url, opts }); return { ok: true, status: 200, json: async () => ({ message: updated, messages: [followUp] }) }; },
     renderHermesMessages: () => renders++,
     updateHermesBadge: () => badgeUpdates++, // nav badge (contract §8) picks up the resolved card
-    renderHermesPage: () => pageRenders++, // Hermes tab's "Waiting on you" list, same reason
+    renderHermesPage: () => pageRenders++, // Cuety tab's "Waiting on you" list, same reason
     toast: () => assert.fail('should not toast on success'),
   };
   vm.createContext(c);
@@ -174,7 +174,7 @@ test('a failed hermes-nudge action re-enables the button and surfaces the error'
   assert.match(toasted, /Not allowed/);
 });
 
-test('the family room render path is untouched; an active Hermes room leaves #chat-messages alone', () => {
+test('the family room render path is untouched; an active Cuety room leaves #chat-messages alone', () => {
   let badgeCalls = 0;
   let tabsCalls = 0;
   const el = makeEl({ scrollHeight: 50, scrollTop: 50, clientHeight: 50, innerHTML: 'SENTINEL' });
@@ -197,13 +197,13 @@ test('the family room render path is untouched; an active Hermes room leaves #ch
   el.innerHTML = 'SENTINEL';
   c.chatActiveRoom = 'hermes';
   c.renderChatMessages();
-  assert.equal(el.innerHTML, 'SENTINEL'); // never touched while Hermes is showing
+  assert.equal(el.innerHTML, 'SENTINEL'); // never touched while Cuety is showing
   assert.equal(c.chatRoomDot.family, false); // re-renders aren't news
   assert.equal(tabsCalls, 0);
   assert.equal(badgeCalls, 1); // no further family DOM work happened
 });
 
-test('the Family dot lights only for new family messages while Hermes is open', () => {
+test('the Family dot lights only for new family messages while Cuety is open', () => {
   let tabsCalls = 0;
   const c = {
     chatMessages: [], chatLastAt: null, chatLastId: null,
@@ -221,7 +221,7 @@ test('the Family dot lights only for new family messages while Hermes is open', 
   assert.equal(tabsCalls, 1);
 });
 
-test('switchChatRoom(\'hermes\') (still used by the chat dock\'s Family|Hermes chips) selects the Hermes chip and loads on first entry', () => {
+test('switchChatRoom(\'hermes\') (still used by the chat dock\'s Family|Cuety chips) selects the Cuety chip and loads on first entry', () => {
   const store = new Map();
   ['chat-room-tab-family', 'chat-room-tab-hermes', 'chat-room-dot-family', 'chat-room-dot-hermes',
     'chat-emoji-btn', 'chat-gif-btn', 'chat-media-btn', 'chat-input'].forEach((id) => store.set(id, makeEl()));
@@ -236,7 +236,7 @@ test('switchChatRoom(\'hermes\') (still used by the chat dock\'s Family|Hermes c
     updateCompanionIdentity: () => {},
     document: { getElementById: (id) => store.get(id) || null },
     closeChatPickers: () => {},
-    renderChatMessages: () => assert.fail('family should not re-render when switching to Hermes'),
+    renderChatMessages: () => assert.fail('family should not re-render when switching to Cuety'),
     renderHermesMessages: () => {},
     loadHermesMessages: () => loads++,
     scrollChatToBottom: () => scrolls++,
@@ -254,7 +254,7 @@ test('switchChatRoom(\'hermes\') (still used by the chat dock\'s Family|Hermes c
   assert.equal(store.get('chat-emoji-btn').hidden, true);
   assert.equal(store.get('chat-gif-btn').hidden, true);
   assert.equal(store.get('chat-media-btn').hidden, true);
-  assert.equal(store.get('chat-input').placeholder, 'Message Hermes…');
+  assert.equal(store.get('chat-input').placeholder, 'Message Cuety…');
   assert.equal(loads, 1); // not yet loaded -> fetched
   assert.equal(scrolls, 1);
 });
