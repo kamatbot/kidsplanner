@@ -15,6 +15,7 @@ function showSettingsSection(section) {
   if (section === 'connections') {
     renderHermesHelpSettings();
     renderHermesMemorySettings();
+    renderAssistantChoice();
     renderConnectedApps();
     renderDisplaySettingsLink();
   }
@@ -315,6 +316,97 @@ async function disconnectConnectedApp(id) {
     if (connectedAppsState === state) state.error = error.message;
   }
   if (connectedAppsState === state) loadConnectedApps();
+}
+
+// Who answers as Hermes for this parent: the built-in assistant or an
+// outside app such as Cuety (lib/external-assistant.js).
+let assistantChoiceState = null;
+
+function renderAssistantChoice() {
+  const scope = hermesHelpScope();
+  const parent = document.getElementById('connections-parent-only');
+  let card = document.getElementById('assistant-choice-settings');
+  if (!scope || !parent) {
+    assistantChoiceState = null;
+    card?.remove();
+    return;
+  }
+  if (!card) {
+    card = document.createElement('section');
+    card.id = 'assistant-choice-settings';
+    card.className = 'settings-subcard';
+    parent.appendChild(card);
+  }
+  if (assistantChoiceState?.scope !== scope) {
+    assistantChoiceState = { scope, data: null, busy: true, error: '', saved: '' };
+    loadAssistantChoice();
+  }
+  const state = assistantChoiceState;
+  const a = state.data?.assistant;
+  const external = a?.mode === 'external';
+  const delivery = a?.lastDelivery;
+  const deliveryLine = !external ? '' : !a.webhookUrl
+    ? `<p class="text-muted">No webhook: ${esc(a.appName)} picks up messages by checking FamETC (${a.pending} waiting).</p>`
+    : delivery
+      ? `<p class="${delivery.ok ? 'text-muted' : 'error-msg'}">Last hand-off ${delivery.ok ? 'worked' : `failed (${esc(delivery.error || `HTTP ${delivery.status}`)})`} · ${esc(new Date(delivery.at).toLocaleString())}</p>`
+      : '<p class="text-muted">No messages handed off yet.</p>';
+  const off = state.data?.builtin?.disabledReason;
+  card.innerHTML = `<h3>Family assistant</h3>
+    <p class="text-muted">Choose who answers you as Hermes: in your private Hermes chat and when you write @Hermes in the family room. Only your own messages are sent; the other parent's and the kids' never are.</p>
+    <form id="assistant-choice-form">
+      <label class="opt"><input type="radio" name="assistant-mode" value="builtin"${external ? '' : ' checked'}> <span><strong>Built-in Hermes</strong>${!external && off ? `<br><span class="text-muted">${esc(off)}</span>` : ''}</span></label>
+      <label class="opt"><input type="radio" name="assistant-mode" value="external"${external ? ' checked' : ''}> <span><strong>Cuety</strong> (or another app connected under Connected apps)</span></label>
+      <div id="assistant-external-fields"${external ? '' : ' hidden'}>
+        <label>Webhook link (optional)<input type="url" name="webhookUrl" inputmode="url" autocomplete="off" placeholder="https://…" value="${esc(a?.webhookUrl || '')}"></label>
+        <label>Signing secret<input type="password" name="secret" autocomplete="off" placeholder="${a?.webhookUrl ? 'Saved. Paste a new one to replace it' : 'whsec_…'}"></label>
+        <p class="text-muted">The webhook hands your message over straight away. Without one, the app checks FamETC for new messages. It answers and makes changes through the FamETC connector, so connect it under Connected apps with "Also allow changes" ticked.</p>
+        ${deliveryLine}
+      </div>
+      <button type="submit" class="btn-primary"${state.busy ? ' disabled' : ''}>Save</button>
+      ${state.saved ? `<span class="text-muted" role="status">${esc(state.saved)}</span>` : ''}
+    </form>
+    ${state.error ? `<p class="error-msg" role="status">${esc(state.error)}</p>` : ''}`;
+  const form = card.querySelector('#assistant-choice-form');
+  form.querySelectorAll('input[name="assistant-mode"]').forEach((input) => {
+    input.addEventListener('change', () => { form.querySelector('#assistant-external-fields').hidden = form.elements['assistant-mode'].value !== 'external'; });
+  });
+  form.addEventListener('submit', (event) => { event.preventDefault(); saveAssistantChoice(form); });
+}
+
+async function loadAssistantChoice() {
+  const state = assistantChoiceState;
+  if (!state) return;
+  try {
+    const response = await fetch('/api/hermes/assistant', { credentials: 'same-origin' });
+    const data = await response.json();
+    if (!response.ok || !data.assistant) throw new Error(data.error || 'Could not load your assistant choice.');
+    if (assistantChoiceState === state) state.data = data;
+  } catch (error) {
+    if (assistantChoiceState === state) state.error = error.message;
+  } finally {
+    if (assistantChoiceState === state) { state.busy = false; renderAssistantChoice(); }
+  }
+}
+
+async function saveAssistantChoice(form) {
+  const state = assistantChoiceState;
+  if (!state || state.busy) return;
+  const mode = form.elements['assistant-mode'].value;
+  const body = mode === 'external'
+    ? { mode, app: 'cuety', webhookUrl: form.elements.webhookUrl.value.trim(), secret: form.elements.secret.value.trim() }
+    : { mode: 'builtin' };
+  state.busy = true; state.error = ''; state.saved = '';
+  renderAssistantChoice();
+  try {
+    const response = await fetch('/api/hermes/assistant', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Could not save. Try again.');
+    if (assistantChoiceState === state) { state.data = Object.assign({}, state.data, { assistant: data.assistant }); state.saved = 'Saved.'; }
+  } catch (error) {
+    if (assistantChoiceState === state) state.error = error.message;
+  } finally {
+    if (assistantChoiceState === state) { state.busy = false; renderAssistantChoice(); }
+  }
 }
 
 function kidAvatarMarkup(id) {

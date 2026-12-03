@@ -573,3 +573,124 @@ test("consent page HTML escapes the client name", () => {
   assert.match(html, /not an address FamETC knows/);
   assert.doesNotMatch(html, /allow_write/);
 });
+
+// ---------------------------------------------------------------- outside assistant (Cuety)
+const chat = require("../lib/chat");
+const hermesThreads = require("../lib/hermes-threads");
+const externalAssistant = require("../lib/external-assistant");
+const familyAssistant = require("../lib/family-assistant");
+const SECRET = `whsec_${crypto.randomBytes(32).toString("base64")}`;
+
+function parentMessage(scopeKey, user, text) {
+  return chat.sendMessage(scopeKey, { senderType: "parent", senderId: user.id, postedByUserId: user.id, text }).message;
+}
+async function settle() { await new Promise((r) => setImmediate(r)); await new Promise((r) => setTimeout(r, 20)); }
+
+test("assistant choice: validates the webhook and never returns the secret", async () => {
+  const { parent, fam } = seedFamily("Choice");
+  const put = (body) => fetch(`${base}/api/hermes/assistant`, {
+    method: "PUT", headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https", Cookie: cookieHeader(sessionFor(parent)) }, body: JSON.stringify(body),
+  });
+  for (const bad of [
+    { mode: "external", webhookUrl: "http://hooks.example.com/x", secret: SECRET },
+    { mode: "external", webhookUrl: "https://10.0.0.5/x", secret: SECRET },
+    { mode: "external", webhookUrl: "https://hooks.example.com/x" },
+    { mode: "external", webhookUrl: "https://hooks.example.com/x", secret: "plain" },
+  ]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  const ok = await put({ mode: "external", app: "cuety", webhookUrl: "https://hooks.example.com/fametc/abc", secret: SECRET });
+  assert.equal(ok.status, 200);
+  const text = await ok.text();
+  assert.ok(!text.includes(SECRET.slice(6, 20)), "secret must not be echoed");
+  assert.equal(JSON.parse(text).assistant.mode, "external");
+  const stored = family.getFamily(fam.id).externalAssistant[parent.id].webhook.secret;
+  assert.ok(stored.startsWith(require("../lib/datacrypto").MAGIC), "secret is encrypted at rest");
+  // Re-saving the same URL without a secret keeps the old one.
+  assert.equal((await put({ mode: "external", webhookUrl: "https://hooks.example.com/fametc/abc" })).status, 200);
+  const got = await (await fetch(`${base}/api/hermes/assistant`, { headers: { "X-Forwarded-Proto": "https", Cookie: cookieHeader(sessionFor(parent)) } })).json();
+  assert.equal(got.assistant.webhookUrl, "https://hooks.example.com/fametc/abc");
+  assert.equal((await put({ mode: "builtin" })).status, 200);
+  assert.equal(externalAssistant.statusFor(family.getFamily(fam.id), parent.id).mode, "builtin");
+});
+
+test("assistant hand-off: only the choosing parent's Hermes messages go out, signed, and the built-in stays quiet", async () => {
+  const { parent, fam } = seedFamily("Handoff");
+  const other = store.createUser(`handoff-other-${n}@example.com`, "Other Parent");
+  fam.parentIds.push(other.id);
+  const posts = [];
+  externalAssistant._test.setPost(async (url, body, headers) => { posts.push({ url, body, headers }); return { status: 202 }; });
+  externalAssistant._test.setDelays([0]);
+  try {
+    assert.ok(!externalAssistant.configure(fam, parent.id, { mode: "external", app: "cuety", webhookUrl: "https://hooks.example.com/fametc/1", secret: SECRET }).error);
+    const mine = parentMessage(hermesThreads.scopeFor(parent.id), parent, "Add dentist Thursday 4pm");
+    familyAssistant.handleAsync({ fam, scopeKey: hermesThreads.scopeFor(parent.id), message: mine, explainWhenOff: true });
+    const theirs = parentMessage(hermesThreads.scopeFor(other.id), other, "private to me");
+    assert.equal(externalAssistant.handles(fam, hermesThreads.scopeFor(other.id), theirs), false);
+    const roomTalk = parentMessage(fam.id, parent, "just chatting, no mention");
+    const kidLike = { ...parentMessage(fam.id, parent, "@Hermes hi"), senderType: "kid" };
+    assert.equal(externalAssistant.handles(fam, fam.id, kidLike), false);
+    assert.equal(externalAssistant.handles(fam, fam.id, roomTalk), true, "routing is by sender; the chat route only forwards @Hermes");
+    await settle();
+    assert.equal(posts.length, 1);
+    const { body, headers } = posts[0];
+    const event = JSON.parse(body);
+    assert.equal(event.type, "fametc.assistant.message");
+    assert.equal(event.roomId, "hermes");
+    assert.equal(event.text, "Add dentist Thursday 4pm");
+    assert.equal(headers["webhook-signature"], externalAssistant.sign(SECRET, headers["webhook-id"], headers["webhook-timestamp"], body));
+    // No built-in "assistant is off" notice or answer was posted in the thread.
+    const agentMsgs = chat.listMessages(hermesThreads.scopeFor(parent.id)).filter((m) => m.senderType === "agent");
+    assert.equal(agentMsgs.length, 0);
+    assert.equal(family.getFamily(fam.id).externalAssistant[parent.id].lastDelivery.ok, true);
+  } finally {
+    externalAssistant._test.setPost(null);
+    externalAssistant._test.setDelays(null);
+  }
+});
+
+test("assistant hand-off: a failed webhook leaves the message in the inbox and tells the parent", async () => {
+  const { parent, fam } = seedFamily("Fail");
+  externalAssistant._test.setPost(async () => { throw new Error("connect ECONNREFUSED"); });
+  externalAssistant._test.setDelays([0, 0]);
+  try {
+    externalAssistant.configure(fam, parent.id, { mode: "external", app: "cuety", webhookUrl: "https://hooks.example.com/fametc/2", secret: SECRET });
+    const scope = hermesThreads.scopeFor(parent.id);
+    familyAssistant.handleAsync({ fam, scopeKey: scope, message: parentMessage(scope, parent, "hello?") });
+    await settle(); await settle();
+    const notice = chat.listMessages(scope).filter((m) => m.senderType === "agent").pop();
+    assert.match(notice.text, /Cuety didn't pick up your message/);
+    assert.equal(externalAssistant.statusFor(family.getFamily(fam.id), parent.id).pending, 1);
+  } finally {
+    externalAssistant._test.setPost(null);
+    externalAssistant._test.setDelays(null);
+  }
+});
+
+test("assistant MCP tools: hidden until chosen, then inbox + reply answer as Hermes", async () => {
+  const { parent, fam } = seedFamily("Seat");
+  const { access_token: token } = await connect(parent, { write: true });
+  const names = async () => (await rpc(token, "tools/list")).body.result.tools.map((t) => t.name);
+  assert.ok(!(await names()).includes("fametc_assistant_reply"));
+  externalAssistant.configure(fam, parent.id, { mode: "external", app: "cuety" });
+  assert.ok((await names()).includes("fametc_assistant_inbox"));
+  assert.ok((await names()).includes("fametc_assistant_reply"));
+  const scope = hermesThreads.scopeFor(parent.id);
+  const msg = parentMessage(scope, parent, "What's on tomorrow?");
+  familyAssistant.handleAsync({ fam, scopeKey: scope, message: msg });
+  const box = await call(token, "fametc_assistant_inbox");
+  assert.equal(box.data.pending, 1);
+  assert.equal(box.data.messages[0].untrusted.text, "What's on tomorrow?");
+  const dry = await call(token, "fametc_assistant_reply", { roomId: "hermes", text: "Swimming at 5.", inReplyTo: msg.id, idempotencyKey: "r1", dryRun: true });
+  assert.equal(dry.data.dryRun, true);
+  const sent = await call(token, "fametc_assistant_reply", { roomId: "hermes", text: "Swimming at 5.", inReplyTo: msg.id, idempotencyKey: "r1" });
+  assert.equal(sent.data.ok, true);
+  const last = chat.listMessages(scope).pop();
+  assert.equal(last.senderType, "agent");
+  assert.equal(last.text, "Swimming at 5.");
+  assert.equal((await call(token, "fametc_assistant_inbox")).data.pending, 0);
+  // The other room is the family room; a bad inReplyTo is refused.
+  const bad = await call(token, "fametc_assistant_reply", { roomId: "family", text: "x", inReplyTo: msg.id, idempotencyKey: "r2" });
+  assert.equal(bad.isError, true);
+  // Switching back hides the tools again.
+  externalAssistant.configure(fam, parent.id, { mode: "builtin" });
+  assert.ok(!(await names()).includes("fametc_assistant_inbox"));
+});
