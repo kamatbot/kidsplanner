@@ -115,7 +115,7 @@ final class NotificationHandler {
             // docs/HERMES-THREADS-CONTRACT.md §4: routes exactly like a family
             // chat push, just into the private "hermes" room — `routeToChat`
             // stashes the room id before posting, so reusing the family chat
-            // notification name still lands on the Hermes room, not Family.
+            // notification name still lands on the Cuety room, not Family.
             guard let familyId = userInfo["familyId"] as? String else { return }
             var routeInfo: [AnyHashable: Any] = ["familyId": familyId]
             if let messageId = userInfo["messageId"] as? String { routeInfo["messageId"] = messageId }

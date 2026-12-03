@@ -1,6 +1,6 @@
 "use strict";
 
-// Private Hermes threads + proactive nudges (docs/HERMES-THREADS-CONTRACT.md).
+// Private Cuety threads + proactive nudges (docs/HERMES-THREADS-CONTRACT.md).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
@@ -112,13 +112,13 @@ function connect(fam) {
   return { authorization: `Bearer ${token}` };
 }
 
-test("every family login gets a private Hermes room; nobody else can read it", async (t) => {
+test("every family login gets a private Cuety room; nobody else can read it", async (t) => {
   t.mock.method(companionAI, "replyForKid", async () => ({ text: "Let us check your homework.", mode: "chat" }));
   const { parent, fam, ryshiUser, aryaUser } = setup("Rooms");
   const routes = harness();
 
   const parentRooms = await invoke(routes["GET /api/chat/rooms"], { user: parent });
-  assert.deepEqual(parentRooms.body.find((r) => r.roomId === "hermes"), { roomId: "hermes", title: "Hermes", kind: "assistant" });
+  assert.deepEqual(parentRooms.body.find((r) => r.roomId === "hermes"), { roomId: "hermes", title: "Cuety", kind: "assistant" });
   const kidRooms = await invoke(routes["GET /api/chat/rooms"], { user: ryshiUser });
   assert.ok(kidRooms.body.some((r) => r.roomId === "hermes"));
 
@@ -391,7 +391,7 @@ test("tonight's ideas fit the time left before dinner", () => {
   assert.ok(Number.isFinite(dinnerAt));
 });
 
-test("what Hermes helps with: dinner is opt-in, off topics never reach anyone, parents set it", async () => {
+test("what Cuety helps with: dinner is opt-in, off topics never reach anyone, parents set it", async () => {
   const routes = harness();
   const { parent, fam, ryshiUser } = setup("Helps");
   delete fam.hermesHelpsWith; // a family that never touched the settings

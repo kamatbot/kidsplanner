@@ -64,13 +64,13 @@ struct ChatScreen<HeaderAccessory: View>: View {
     }
     private var bottomInset: CGFloat { keyboardVisible ? 0 : baseInset }
     private var isFamilyRoom: Bool { roomId == familyRoomId }
-    /// The private per-user Hermes thread (docs/HERMES-THREADS-CONTRACT.md §1) — text only, no Buzz/GIF/attachments.
+    /// The private per-user Cuety thread (docs/HERMES-THREADS-CONTRACT.md §1) — text only, no Buzz/GIF/attachments.
     private var isHermesRoom: Bool { roomId == "hermes" }
     private var isKidHermesRoom: Bool { isHermesRoom && store.me?.role == "kid" }
     private var accountCompanionScope: KidCompanionScope? { KidCompanionScope.current(in: store) }
     private var companionScope: KidCompanionScope? { isHermesRoom ? accountCompanionScope : nil }
     private var companionProfile: KidCompanionProfile? { companion.scope == companionScope ? companion.profile : nil }
-    private var helperName: String { isKidHermesRoom ? (companionProfile?.name ?? "Your AI helper") : "Hermes" }
+    private var helperName: String { isKidHermesRoom ? (companionProfile?.name ?? "Your AI helper") : "Cuety" }
     private var currentMessages: [ChatMessage] { store.messagesByRoom[roomId] ?? [] }
     private var draft: String {
         get { drafts[roomId, default: ""] }
@@ -337,7 +337,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
             else if isFamilyRoom {
                 emptyState(icon: "bubble.left.and.bubble.right", title: "No messages yet", detail: "Say hi to the family! 👋")
             } else if isHermesRoom {
-                emptyState(icon: "sparkles", title: isKidHermesRoom ? "Meet your AI helper" : "Your private thread", detail: isKidHermesRoom ? "Explore ideas, ask questions and work through homework with hints. AI can make mistakes." : "Ask Hermes anything — just the two of you.")
+                emptyState(icon: "sparkles", title: isKidHermesRoom ? "Meet your AI helper" : "Your private thread", detail: isKidHermesRoom ? "Explore ideas, ask questions and work through homework with hints. AI can make mistakes." : "Ask Cuety anything — just the two of you.")
             } else {
                 emptyState(icon: "airplane", title: "No messages yet", detail: "Say hi to the crew! ✈️")
             }
@@ -445,7 +445,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
             canBuzz: canBuzz,
             canSend: canSend,
             sendingMessage: sendingRooms.contains(roomId),
-            // Hermes is text only (docs/HERMES-THREADS-CONTRACT.md §3/§4):
+            // Cuety is text only (docs/HERMES-THREADS-CONTRACT.md §3/§4):
             // no Buzz, GIF, media/attachments, or emoji-style pickers — hiding
             // the "+" menu removes all of them in one place (Buzz's own gate
             // below is defense in depth, not the only guard).
@@ -696,7 +696,7 @@ struct TripItineraryRef: Identifiable {
     var id: String { "\(tripId):\(messageId)" }
 }
 
-// MARK: - Hermes meal-plan review
+// MARK: - Cuety meal-plan review
 
 private enum MealPlanDateMode: Equatable {
     case weekly
@@ -1154,7 +1154,7 @@ private struct MealPlanReviewSheet: View {
     }
 }
 
-// MARK: - Hermes Trip itinerary review
+// MARK: - Cuety Trip itinerary review
 
 private struct TripItineraryReviewEntry: Identifiable {
     let item: TripItineraryImportItem
@@ -1893,7 +1893,7 @@ private struct ChatAddEventSheet: View {
 
 // MARK: - Moderation rules (App Store guideline 1.2)
 
-/// Pure rules for the Report / Delete message actions. Hermes threads have no
+/// Pure rules for the Report / Delete message actions. Cuety threads have no
 /// flag/delete routes, and helper (agent) messages are not user-generated.
 enum ChatModeration {
     static func canReport(_ m: ChatMessage, isMine: Bool, roomId: String) -> Bool {
@@ -1983,9 +1983,9 @@ struct ChatMessageRow: View, Equatable {
                 if !isMine {
                     HStack(spacing: 4) {
                         Text(senderName).font(Typography.caption.weight(.bold)).foregroundStyle(senderTextColor)
-                        // HELPER tag for any Hermes message, in every room it
+                        // HELPER tag for any Cuety message, in every room it
                         // appears (docs/HERMES-THREADS-CONTRACT.md §2), not just
-                        // the private Hermes thread.
+                        // the private Cuety thread.
                         if message.senderType == "agent" { HelperTag() }
                     }
                     .padding(.horizontal, 6)
@@ -2165,7 +2165,7 @@ struct ChatMessageRow: View, Equatable {
     }
 
     /// Reactions live on people's messages in Family and trip rooms, never on
-    /// Hermes or deleted messages.
+    /// Cuety or deleted messages.
     private var canReact: Bool {
         roomId != "hermes" && message.senderType != "agent" && !message.deleted
     }
@@ -2281,7 +2281,7 @@ struct ChatMessageRow: View, Equatable {
         .accessibilityHint("Opens a preview before adding new activities to this Trip")
     }
 
-    // MARK: Hermes nudge (docs/HERMES-THREADS-CONTRACT.md §3)
+    // MARK: Cuety nudge (docs/HERMES-THREADS-CONTRACT.md §3)
 
     @ViewBuilder
     private var hermesNudgeRow: some View {

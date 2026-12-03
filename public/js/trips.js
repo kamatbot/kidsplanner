@@ -77,7 +77,7 @@ let tripChatSending = false;
 let tripChatNudgeReady = false;
 const TRIP_CHAT_BACKOFF_MS = [2000, 5000, 10000];
 
-// Hermes itinerary review is kept in this page's state so the dialog can be
+// Cuety itinerary review is kept in this page's state so the dialog can be
 // reused for every eligible draft without changing the trips.html shell.
 let tripItineraryReviewDialog = null;
 let tripItineraryReviewState = null;
@@ -2045,7 +2045,7 @@ function renderTripItineraryReviewAction(message) {
     <span class="chat-card-icon" aria-hidden="true">🗺️</span>
     <div class="chat-card-body">
       <div class="chat-card-label">Itinerary ready</div>
-      <div class="chat-card-summary">Hermes prepared a Trip itinerary.</div>
+      <div class="chat-card-summary">Cuety prepared a Trip itinerary.</div>
       <button type="button" class="btn-primary" style="margin-top:8px" onclick="openTripItineraryReviewFromChatMessage(decodeURIComponent('${messageId}'))" aria-controls="trip-itinerary-review-modal">Review &amp; add to Itinerary</button>
     </div>
   </div>`;

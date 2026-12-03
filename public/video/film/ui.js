@@ -1,7 +1,7 @@
 // Fam ETC app screens (Family Rings), drawn crisp inside the film's painted phone.
 // Layout, copy and colours follow reference shots of the real web app at 390×844 (headless Chrome @3x,
 // seeded fictional family) and the --fr-* tokens in Planner/public/css/horizon.css. The film's family is
-// the Walkers: Kate and Tom (parents), Mia and Leo. Hermes is left out (closed beta, off by default).
+// the Walkers: Kate and Tom (parents), Mia and Leo. Cuety is left out (closed beta, off by default).
 // Every screen paints in CSS px on a 390×844 viewport with an iOS status bar on top; page content scrolls
 // by s.scroll. Screens return hit points {name: [x, y]} in CSS px for the film's tap rings and cards.
 export const SCREEN = { w: 390, h: 844 };

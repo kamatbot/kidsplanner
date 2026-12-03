@@ -44,9 +44,9 @@ function mockClaude(responses) {
   return { calls, restore() { global.fetch = original; } };
 }
 
-test("a parent's @Hermes request adds the event through the tool and posts a short reply", async () => {
+test("a parent's @Cuety request adds the event through the tool and posts a short reply", async () => {
   const { parent, fam } = fixture();
-  const msg = parentMessage(fam, parent, "@Hermes add test at 9pm on 2026-11-07");
+  const msg = parentMessage(fam, parent, "@Cuety add test at 9pm on 2026-11-07");
   const claude = mockClaude([
     { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "add_event", input: { title: "Test", date: "2026-11-07", time: "21:00" } }] },
     { stop_reason: "end_turn", content: [{ type: "text", text: "Added Test on Sat 7 Nov at 9pm." }] },
@@ -74,7 +74,7 @@ test("a parent's @Hermes request adds the event through the tool and posts a sho
 
 test("tool errors go back to the model instead of crashing, and to-dos can be added", async () => {
   const { parent, fam } = fixture();
-  const msg = parentMessage(fam, parent, "@Hermes remind me to buy milk");
+  const msg = parentMessage(fam, parent, "@Cuety remind me to buy milk");
   const claude = mockClaude([
     { stop_reason: "tool_use", content: [{ type: "tool_use", id: "a", name: "update_event", input: { eventId: "nope", patch: { title: "x" } } }, { type: "tool_use", id: "b", name: "add_todo", input: { title: "Buy milk" } }] },
     { stop_reason: "end_turn", content: [{ type: "text", text: "**Added** Buy milk." }] },
@@ -89,11 +89,11 @@ test("tool errors go back to the model instead of crashing, and to-dos can be ad
   assert.ok(actions.listForFamily(fam.id, { statuses: ["open"] }).some((a) => a.title === "Buy milk"));
 });
 
-test("stays silent for kids, when an external Hermes is connected, or when turned off", async () => {
+test("stays silent for kids, when an external Cuety is connected, or when turned off", async () => {
   const { parent, fam } = fixture();
   const claude = mockClaude([]);
   try {
-    const kidMsg = { id: "k1", senderType: "kid", senderId: "kid1", postedByUserId: null, text: "@Hermes hi" };
+    const kidMsg = { id: "k1", senderType: "kid", senderId: "kid1", postedByUserId: null, text: "@Cuety hi" };
     assert.equal(await assistant.respond({ fam, scopeKey: fam.id, message: kidMsg }), null);
     process.env.FAM_ASSISTANT = "off";
     assert.equal(assistant.enabled(fam), false);
@@ -101,7 +101,7 @@ test("stays silent for kids, when an external Hermes is connected, or when turne
     assert.equal(assistant.enabled(fam), true);
     hermes.connectFamily(fam.id);
     assert.equal(assistant.enabled(fam), false);
-    const msg = parentMessage(fam, parent, "@Hermes hi");
+    const msg = parentMessage(fam, parent, "@Cuety hi");
     assert.equal(await assistant.respond({ fam, scopeKey: fam.id, message: msg }), null);
   } finally { claude.restore(); }
   assert.equal(claude.calls.length, 0);
@@ -109,7 +109,7 @@ test("stays silent for kids, when an external Hermes is connected, or when turne
 
 test("an API failure posts a short apology instead of hanging", async () => {
   const { parent, fam } = fixture();
-  const msg = parentMessage(fam, parent, "@Hermes what's on tomorrow?");
+  const msg = parentMessage(fam, parent, "@Cuety what's on tomorrow?");
   const original = global.fetch;
   global.fetch = async () => ({ ok: false, status: 529, json: async () => ({}) });
   try {
@@ -118,7 +118,7 @@ test("an API failure posts a short apology instead of hanging", async () => {
   } finally { global.fetch = original; }
 });
 
-test("disabledReason explains a missing key and a lingering Hermes connection", () => {
+test("disabledReason explains a missing key and a lingering Cuety connection", () => {
   const { fam } = fixture();
   assert.equal(assistant.disabledReason(fam), null);
   const key = process.env.ANTHROPIC_API_KEY;
@@ -126,7 +126,7 @@ test("disabledReason explains a missing key and a lingering Hermes connection", 
   assert.match(assistant.disabledReason(fam), /ANTHROPIC_API_KEY/);
   process.env.ANTHROPIC_API_KEY = key;
   hermes.connectFamily(fam.id);
-  assert.match(assistant.disabledReason(fam), /Disconnect Hermes/);
+  assert.match(assistant.disabledReason(fam), /Disconnect Cuety/);
 });
 
 test("a private-thread message gets the reason posted when the assistant is off", async () => {
@@ -137,7 +137,7 @@ test("a private-thread message gets the reason posted when the assistant is off"
   await new Promise((resolve) => setImmediate(resolve));
   const last = chat.listMessages(fam.id, { limit: 1 })[0];
   assert.equal(last.senderType, "agent");
-  assert.match(last.text, /Disconnect Hermes/);
+  assert.match(last.text, /Disconnect Cuety/);
 });
 
 test("driver resolution: resolves adult first name or id, includes driver and adults in snapshot, and rejects kid name", async () => {
@@ -149,7 +149,7 @@ test("driver resolution: resolves adult first name or id, includes driver and ad
   family.addKid(fam.id, sam.id, { name: "Leo" });
 
   // 1. Add event with driver "Sam" (first name resolution)
-  const msg1 = parentMessage(updatedFam, sam, "@Hermes add Swim on 2026-11-19 at 16:00 with driver Sam");
+  const msg1 = parentMessage(updatedFam, sam, "@Cuety add Swim on 2026-11-19 at 16:00 with driver Sam");
   const claude1 = mockClaude([
     {
       stop_reason: "tool_use",
@@ -168,7 +168,7 @@ test("driver resolution: resolves adult first name or id, includes driver and ad
   assert.equal(saved[0].driverMemberId, sam.id);
 
   // 2. Next turn: snapshot includes driver and adults list
-  const msg2 = parentMessage(updatedFam, sam, "@Hermes who is driving Thursday?");
+  const msg2 = parentMessage(updatedFam, sam, "@Cuety who is driving Thursday?");
   const claude2 = mockClaude([
     { stop_reason: "end_turn", content: [{ type: "text", text: "Sam is driving Swim on Thursday." }] },
   ]);
@@ -188,7 +188,7 @@ test("driver resolution: resolves adult first name or id, includes driver and ad
   assert.equal(swimSnap.driver, "Sam");
 
   // 3. Kid driver name rejected
-  const msg3 = parentMessage(updatedFam, sam, "@Hermes add Tennis with driver Leo");
+  const msg3 = parentMessage(updatedFam, sam, "@Cuety add Tennis with driver Leo");
   const claude3 = mockClaude([
     {
       stop_reason: "tool_use",
@@ -204,7 +204,7 @@ test("driver resolution: resolves adult first name or id, includes driver and ad
   assert.match(toolResult.content, /Kids cannot be drivers/);
 });
 
-test("Hermes update_event with driver and undo restores previous driver", async () => {
+test("Cuety update_event with driver and undo restores previous driver", async () => {
   const sam = store.createUser(`sam2_${Date.now()}@example.com`, "Sam Parent");
   const robin = store.createUser(`robin2_${Date.now()}@example.com`, "Robin Parent");
   const fam = family.createFamily(sam.id, "Smith Family 2");
@@ -219,8 +219,8 @@ test("Hermes update_event with driver and undo restores previous driver", async 
   assert.ok(evRes.event);
   const evId = evRes.event.id;
 
-  // 1. Update event to driver "Robin" via Hermes
-  const msg1 = parentMessage(updatedFam, sam, "@Hermes Robin is driving gymnastics");
+  // 1. Update event to driver "Robin" via Cuety
+  const msg1 = parentMessage(updatedFam, sam, "@Cuety Robin is driving gymnastics");
   const claude1 = mockClaude([
     {
       stop_reason: "tool_use",
@@ -236,7 +236,7 @@ test("Hermes update_event with driver and undo restores previous driver", async 
   assert.equal(ev.driverMemberId, robin.id);
 
   // 2. Undo via undo_last tool
-  const msg2 = parentMessage(updatedFam, sam, "@Hermes undo");
+  const msg2 = parentMessage(updatedFam, sam, "@Cuety undo");
   const claude2 = mockClaude([
     {
       stop_reason: "tool_use",

@@ -149,7 +149,7 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
     func createParentInvite() async throws -> ParentInvite {
         try await request("/api/family/parent-invite", method: "POST", body: [:])
     }
-    /// `GET /api/hermes/settings` (parent, full plan): which topics Hermes helps with.
+    /// `GET /api/hermes/settings` (parent, full plan): which topics Cuety helps with.
     func hermesSettings() async throws -> HermesSettings {
         try await request("/api/hermes/settings")
     }
@@ -532,7 +532,7 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
         return r.items
     }
 
-    // MARK: Trips (Hermes itinerary import)
+    // MARK: Trips (Cuety itinerary import)
 
     func previewHermesTripItinerary(tripId: String, messageId: String) async throws -> TripItineraryPreviewResponse {
         try await request(
@@ -585,7 +585,7 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
     /// Trips (docs/TRIPS-PLAN.md): the family room keeps the EXACT legacy
     /// `/api/chat/messages` endpoints (zero behavior change for the common
     /// case); any `"trip:<tripId>"` room routes to that trip's own chat
-    /// endpoints instead; the private Hermes thread (roomId "hermes",
+    /// endpoints instead; the private Cuety thread (roomId "hermes",
     /// docs/HERMES-THREADS-CONTRACT.md §2) routes to its own endpoint. Every
     /// chat method below takes `roomId` with this same default, so an
     /// un-migrated call site (family room) is unaffected. `static` (like
@@ -640,7 +640,7 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
     }
 
     /// Read receipts exist for the family room and trip rooms; the private
-    /// Hermes thread has no other people in it, so it has none.
+    /// Cuety thread has no other people in it, so it has none.
     static func chatReadPath(for roomId: String) -> String? {
         if roomId == "hermes" { return nil }
         guard roomId.hasPrefix("trip:") else { return "/api/chat/read" }
@@ -685,7 +685,7 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
     }
     /// `GET /api/chat/rooms` — the family room (omitted for guests with no
     /// family) plus one entry per trip the signed-in user is a member of,
-    /// plus the private Hermes thread for every signed-in family member.
+    /// plus the private Cuety thread for every signed-in family member.
     /// Drives the Chat tab's room list; a plain array response (not wrapped).
     func chatRooms() async throws -> [ChatRoom] {
         try await request("/api/chat/rooms")

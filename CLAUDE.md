@@ -28,7 +28,10 @@ explicit confirmation first.
   not add Screen Time, FamilyControls or home-network code back into Fam ETC.
   Every family is the whole Fam ETC (no plan gate); creating a family needs an
   invite code.
-- **Family assistant** (`lib/family-assistant.js`): the built-in "Hermes" seat.
+- **Family assistant** (`lib/family-assistant.js`): the built-in assistant seat, shown
+  to users as **Cuety** since 2026-12-03 (was "Hermes"; `@Cuety` mentions, `@Hermes`
+  still accepted). Internal ids keep the old name for shipped clients:
+  `/api/hermes/*`, room id `hermes`, `hermes:` scope keys, `hermes-nudge` cards.
   A parent's @Hermes message (or any message in their private Hermes thread)
   makes the server call the Claude API with a compact family snapshot and tools
   (add/update event and to-do, reminders, notes, follow-ups, undo); writes run through

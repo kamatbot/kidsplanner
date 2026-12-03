@@ -948,14 +948,14 @@ final class AppStore {
         } catch { handle(error) }
     }
 
-    /// Previewing a Hermes meal plan is deliberately throwing so the review
+    /// Previewing a Cuety meal plan is deliberately throwing so the review
     /// sheet can keep the request error local instead of replacing it with the
     /// app-wide sync error.
     func previewHermesMealPlan(messageId: String, startDate: String) async throws -> MealPlanPreviewResponse {
         try await api.previewHermesMealPlan(messageId: messageId, startDate: startDate)
     }
 
-    /// Confirm a Hermes meal-plan import and mirror the server's authoritative
+    /// Confirm a Cuety meal-plan import and mirror the server's authoritative
     /// menu immediately so the Meals tab reflects replacements and retries.
     func importHermesMealPlan(messageId: String, startDate: String, replaceExisting: Bool) async throws -> MealPlanImportResponse {
         let response = try await api.importHermesMealPlan(messageId: messageId,
@@ -965,14 +965,14 @@ final class AppStore {
         return response
     }
 
-    /// Previewing a Hermes Trip itinerary is deliberately throwing so the
+    /// Previewing a Cuety Trip itinerary is deliberately throwing so the
     /// review sheet can keep a request error local instead of replacing it
     /// with the app-wide sync error.
     func previewHermesTripItinerary(tripId: String, messageId: String) async throws -> TripItineraryPreviewResponse {
         try await api.previewHermesTripItinerary(tripId: tripId, messageId: messageId)
     }
 
-    /// Confirm a Hermes Trip itinerary import. Trip planning remains
+    /// Confirm a Cuety Trip itinerary import. Trip planning remains
     /// HybridWebView-backed, so this bridge intentionally does not create or
     /// refresh native Trip state.
     func importHermesTripItinerary(tripId: String, messageId: String) async throws -> TripItineraryImportResponse {
@@ -1066,9 +1066,9 @@ final class AppStore {
         }
     }
 
-    /// Family first, the private Hermes thread right after it, then everything
+    /// Family first, the private Cuety thread right after it, then everything
     /// else (trips) in the server's own order (docs/HERMES-THREADS-CONTRACT.md
-    /// §1: "make sure the Hermes room ... sorts right after Family"). Stable
+    /// §1: "make sure the Cuety room ... sorts right after Family"). Stable
     /// (keeps relative order within a rank) regardless of server ordering.
     private static func sortedChatRooms(_ rooms: [ChatRoom]) -> [ChatRoom] {
         func rank(_ room: ChatRoom) -> Int {
@@ -1920,7 +1920,7 @@ final class AppStore {
     }
 
     /// Toggles a reaction (one of `ChatReaction.all`) for me on a message and
-    /// applies the server's updated copy. Hermes messages have none.
+    /// applies the server's updated copy. Cuety messages have none.
     func toggleReaction(_ key: String, on id: String, roomId: String = familyRoomId) async {
         let session = sessionGeneration
         do {
@@ -1933,7 +1933,7 @@ final class AppStore {
 
     /// Runs a `hermes-nudge` card's button action (docs/HERMES-THREADS-CONTRACT.md
     /// §2-3): replaces the tapped card in place with the server's updated state
-    /// and appends any new Hermes follow-ups not already in the thread. `open`
+    /// and appends any new Cuety follow-ups not already in the thread. `open`
     /// actions never call this — those are client navigation only.
     func performHermesNudgeAction(_ id: String, action: String, roomId: String = "hermes") async {
         let session = sessionGeneration
@@ -2008,11 +2008,11 @@ final class AppStore {
         if ProcessInfo.processInfo.environment["FAM_MOCK_CHAT_ROOMS"] == "1",
            messagesByRoom["hermes"] == nil {
             chatRooms = [ChatRoom(roomId: familyRoomId, title: "Family", kind: "family"),
-                         ChatRoom(roomId: "hermes", title: "Hermes", kind: "assistant"),
+                         ChatRoom(roomId: "hermes", title: "Cuety", kind: "assistant"),
                          ChatRoom(roomId: "trip:qa", tripId: "qa", title: "Weekend away", kind: "trip")]
             messagesByRoom["hermes"] = (0..<3).map { i in
                 ChatMessage(id: "hermes-\(i)", familyId: famId, senderType: "agent", senderId: "hermes",
-                            text: "Private Hermes message \(i)", createdAt: "2026-01-01T11:0\(i):00.000Z", deleted: false, flagged: false)
+                            text: "Private Cuety message \(i)", createdAt: "2026-01-01T11:0\(i):00.000Z", deleted: false, flagged: false)
             }
             messagesByRoom["trip:qa"] = (0..<2).map { i in
                 ChatMessage(id: "trip-\(i)", familyId: "trip:qa", senderType: "parent", senderId: "u_qa_other",
