@@ -39,6 +39,10 @@ explicit confirmation first.
   reminders, chat follow-ups, undo log) lives in `lib/assistant-memory.js`;
   chat follow-up detection in `lib/chat-followups.js` (`FAM_FOLLOWUPS=off`
   stops it). Design: [docs/HERMES-ASSISTANT.md](docs/HERMES-ASSISTANT.md).
+  A parent can hand their own Hermes seat to an outside agent (Cuety) in
+  Settings → Connections → Family assistant (`lib/external-assistant.js`):
+  their Hermes messages then go to its signed webhook / MCP inbox and it answers
+  with `fametc_assistant_reply`. Design: [docs/EXTERNAL-ASSISTANT.md](docs/EXTERNAL-ASSISTANT.md).
 - **Hermes reminders** (`lib/proactive-loop.js`): a once-a-minute server loop
   that ports the Mac's old `proactive.py` planner (school day end, welcome
   home, tonight's homework, dinner). It reads `hermes-proactive.buildState()`
