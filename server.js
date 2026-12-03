@@ -282,7 +282,7 @@ const BUILD = (() => {
         if (/\.(css|js)$/.test(f)) files.push(fs.readFileSync(path.join(PUBLIC, dir, f)));
       }
     }
-    return crypto.createHash("md5").update(Buffer.concat(files)).digest("hex").slice(0, 10);
+    return crypto.createHash("sha256").update(Buffer.concat(files)).digest("hex").slice(0, 10);
   } catch (e) {
     return String(Date.now());
   }
