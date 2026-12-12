@@ -29,7 +29,8 @@ let user=0,page='home',filter=-1,finished=false,driver=-1,room=0,offline=false;
 let toastTimer,modalAction;
 const kid=()=>user>1;
 const people=()=>kid()?[user]:[2,3];
-const visible=e=>(!e.k||people().includes(e.k))&&(!e.source||feeds[e.k].connected)&&(!e.custom||e.enabled);
+const visible=e=>!e.deleted&&(!e.k||people().includes(e.k))&&(!e.source||feeds[e.k].connected)&&(!e.custom||e.enabled);
+const onToday=e=>visible(e)&&!e.lesson&&(e.d??0)===0;
 const fromSchool=e=>e.custom?'Swim squad calendar':e.source?'St Andrews Bangkok':'Family';
 let claim=null;
 const pickupOn=()=>visible(schedule[2]);
@@ -44,9 +45,9 @@ function modal(title,content){
 }
 const dismiss=()=>dialog.close();
 function header(){
- const items=[['home','Today'],['homework','Homework'],['school',kid()?'My school':'School'],['chat','Chat']];
+ const items=[['home','Today'],['calendar','Calendar'],['homework','Homework'],['school',kid()?'My school':'School'],['chat','Chat']];
  $('nav').innerHTML=items.map(([n,t])=>`<button data-go="tab:${n}" ${page===n?'aria-current="page"':''}>${icon(n)}${t}</button>`).join('');
- $('#account').innerHTML=b('add',icon('plus',19)+'<span>Add</span>','fill','Add')+b('profile',face(user,38)+'<span>'+names[user]+'</span>'+icon('down',16),'profile','Change preview profile')
+ $('#account').innerHTML=(page==='calendar'&&timetableOnly?'':b(page==='calendar'?'newEvent:'+selected:'add',icon('plus',19)+'<span>'+(page==='calendar'?'Add event':'Add')+'</span>','fill',page==='calendar'?'Add event':'Add'))+b('profile',face(user,38)+'<span>'+names[user]+'</span>'+icon('down',16),'profile','Change preview profile')
 }
 function assignment(e){
  const due=e.done?'Done':day[e.d];
@@ -57,7 +58,7 @@ function list(rows,empty){
  return rows.length?'<div class="list">'+rows.map(assignment).join('')+'</div>':'<div class="empty">'+icon('check')+empty+'</div>'
 }
 function eventRow(e){
- return b(e.pickup?'pickupInfo':'event:'+schedule.indexOf(e),`<span class="when">${e.time}</span><span class="text"><strong>${esc(e.t)}</strong><small>${esc(e.place)}${e.pickup&&driver>=0?' · '+names[driver]+' driving':''}</small></span>${face(e.k??0,28)}${icon('right',16)}`,'eventRow')
+ return b(e.pickup?'pickupInfo':'event:'+schedule.indexOf(e),`<span class="when">${e.time}</span><span class="text"><strong>${esc(e.t)}</strong><small>${esc(e.place)}${e.pickup&&driver>=0?' · '+names[driver]+' driving':''}</small></span>${(e.k?face(e.k,28):icon('home'))}${icon('right',16)}`,'eventRow')
 }
 function today(){
  const open=courses.filter(e=>visible(e)&&!e.done).sort((a,b)=>a.d-b.d);
@@ -80,15 +81,10 @@ function today(){
  <div class="sect"><h2>Homework ${count(open.length)}</h2>${b('tab:homework','View all'+icon('arrow',17),'link')}</div>
  ${list(open.slice(0,3),'No open homework')}
  <div class="sect"><h2>Today’s plan</h2>${b('agenda','Full day'+icon('calendar',17),'link')}</div>
- <div class="list">${schedule.filter(visible).sort(byTime).map(eventRow).join('')||caption('No events yet.')}</div>`
+ <div class="list">${schedule.filter(onToday).sort(byTime).map(eventRow).join('')||caption('No events yet.')}</div>`
 }
-function byTime(a,b){
- const val=e=>{let [h,m]=e.time.split(/[: ]/);return (Number(h)%12+(e.time.includes('pm')?12:0))*60+Number(m)};
- return val(a)-val(b)
-}
-function agenda(){
- modal('Wednesday, 14 October',caption('School and family plans')+'<div class="list">'+(schedule.filter(visible).sort(byTime).map(eventRow).join('')||caption('No events yet.'))+'</div>'+b('addEvent',icon('plus')+'Add a plan','fill wide'))
-}
+function byTime(a,b){return minutes(a.time)-minutes(b.time)}
+function agenda(){jumpCal()}
 function homework(){
  const tasks=courses.filter(e=>visible(e)&&(filter<0||filter===e.k)&&!!e.done===finished).sort((a,b)=>a.d-b.d);
  return `<div class="sect intro"><h1>Homework</h1>${b('addWork',icon('plus',18)+'Add work','soft')}</div>
@@ -113,7 +109,7 @@ function school(){
     <span ${kid()?'hidden':''} class="sync ${ok?'':'warn'}">${icon(ok?'cloud':'link',17)}${ok?'Connected':'Not linked'}</span></div>
     ${ok?(kid()?'':caption('Last checked '+f.time+' · Every 8 hours'))+
     row('filterKid:'+k,'homework','Homework',courses.filter(e=>e.k===k&&e.source&&!e.done).length+' open')+
-    row('classes:'+k,'calendar','Timetable & activities','Today’s classes and clubs')+(kid()?'':'<div class="between">'+b('sync:'+k,icon('refresh',16)+'Sync now','link')+b('manage:'+k,'Manage','link')+'</div>'):
+    row('classes:'+k,'calendar','Class timetable','Open this week’s lessons')+(kid()?'':'<div class="between">'+b('sync:'+k,icon('refresh',16)+'Sync now','link')+b('manage:'+k,'Manage','link')+'</div>'):
     kid()?caption('Ask a parent to reconnect your school.'):b('connect:'+k,icon('link')+'Connect school','fill wide')}
    </div>`
  }).join('');
@@ -150,12 +146,17 @@ function connect(k){
 function render(){
  header();
  document.body.classList.toggle('full',page==='chat');
+ document.body.classList.toggle('isCalendar',page==='calendar');
  document.body.classList.toggle('smallChat',phone.matches&&page!=='chat');
- if(page!=='chat')planner.innerHTML=({home:today,homework,school})[page]();
+ if(page!=='chat')planner.innerHTML=({home:today,homework,school,calendar:familyCalendar})[page]();
+ if(page==='calendar')positionWeek();
 }
 function navigate(p){
- dismiss();page=p;render();planner.scrollTop=0;
- if(p==='chat')showRoom();else {roomHeader();closeTray();compose();if(!phone.matches)bottom()}
+ dismiss();if(p==='chat'&&page!=='chat')priorTab=page;
+ page=p;render();planner.scrollTop=0;
+ if(page==='calendar'&&location.protocol!=='file:')history.replaceState(null,'','#calendar');
+ else if(location.hash==='#calendar'&&location.protocol!=='file:')history.replaceState(null,'',location.pathname+location.search);
+ if(p==='chat')showRoom();else {roomHeader();closeTray();compose();if(!phone.matches&&page!=='calendar')bottom()}
 }
 function pickupInfo(){
  modal('Football pickup',caption('Leo · 4:30 pm · North gate')+
@@ -164,22 +165,18 @@ function pickupInfo(){
  (kid()?b('askRide','Ask in chat','fill wide'):claim?b('checkClaim','View pending pickup','fill wide'):driver>=0&&driver!==user?b('close','Got it','fill wide'):b(driver===user?'release':'pickup',driver===user?'Release pickup':'I’ll pick up','fill wide')))
 }
 function form(type,text='',child=null){
- const work=type==='work',kids=people();
- modal(work?'Add homework':'Add to today',`<form id="planForm"><label>Title<input name="title" required maxlength="90" value="${esc(text.slice(0,90))}" placeholder="${work?'Assignment':'Family plan'}"></label>
+ if(type!=='work'){eventForm({d:page==='calendar'?selected:0,text,who:child??-1});return}
+ const kids=people();
+ modal('Add homework',`<form id="planForm"><label>Title<input name="title" required maxlength="90" value="${esc(text.slice(0,90))}" placeholder="Assignment"></label>
  <label>For<select name="who">${kids.map(k=>'<option value="'+k+'" '+(k===child?'selected':'')+'>'+names[k]+'</option>').join('')}</select></label>
- ${work?'<label>Subject<select name="sub">'+subjects.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label><label>Due<select name="day">'+day.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label>':'<label>Time<input type="time" name="time" value="17:00" required></label>'}
+ ${'<label>Subject<select name="sub">'+subjects.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label><label>Due<select name="day">'+day.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select></label>'}
  <button class="fill wide">Save</button></form>`);
  $('#planForm').onsubmit=e=>{
    e.preventDefault();const f=new FormData(e.target),title=f.get('title').trim(),k=Number(f.get('who'));
    if(!title){const field=e.target.querySelector('input');field.value='';field.reportValidity();return}
-   if(work){
     courses.push({k,id:courses.length,t:title,d:Number(f.get('day')),s:Number(f.get('sub')),body:'Added by '+names[user]+'.',steps:[],checks:[]});
     filter=-1;finished=false;navigate('homework')
-   }else{
-    const [h,m]=f.get('time').split(':');schedule.push({k,t:title,time:(h%12||12)+':'+m+(h>=12?' pm':' am'),place:'Family plan'});
-    render();agenda()
-   }
-   toast(work?'Homework added':'Added to today')
+    toast('Homework added')
  }
 }
 
@@ -314,7 +311,7 @@ function burst(el){
 }
 function toFamily(){
  if(room!==0){room=0;showRoom()}
- if(phone.matches&&page!=='chat')navigate('chat')
+ if((phone.matches||page==='calendar')&&page!=='chat')navigate('chat')
 }
 function pickup(release=false){
  if(kid()||!pickupOn()||claim||(driver>=0&&driver!==user))return;
@@ -326,7 +323,7 @@ function messageMenu(id){
  const m=getMsg(id);
  modal(names[m.by]+' · '+m.time,'<div class="emotions">'+emojis.slice(0,6).map((e,i)=>b('react:'+id+':'+i,e)).join('')+'</div>'+
  row('reply:'+id,'reply','Reply')+(m.ride&&!claim&&!kid()&&driver<0&&pickupOn()?row('pickup','car','I’ll pick up','4:30 pm · North gate'):'')+
- (m.t?row('fromMsg:'+id,'calendar','Add to today','Review the time and who it’s for'):'')+
+ (m.t?row('fromMsg:'+id,'calendar','Add to calendar','Choose a date, time and person'):'')+
  (m.photo?row('seePhoto:'+id,'camera','View photo'):'')+
  (m.by!==user?row('report:'+id,'flag','Flag for a parent'):''))
 }
@@ -359,7 +356,7 @@ function routes(act,i,j){
  case 'rooms':modal('Conversations',titles.map((t,n)=>row('room:'+n,n?'car':'chat',t,n===room?'Current conversation':'Family members')).join(''));break;
  case 'room':room=i;dismiss();showRoom();break;
  case 'chatMenu':chatMenu();break;
- case 'full':navigate(page==='chat'?'home':'chat');break;
+ case 'full':navigate(page==='chat'?priorTab:'chat');break;
  case 'message':messageMenu(i);break;
  case 'quick':{
    const canAnswer=!offline&&!failNext;send(i?'👍':'What time?');
@@ -373,8 +370,8 @@ function routes(act,i,j){
  case 'stickers':case 'attach':dismiss();tray(act);break;
  case 'st':send(draft.value.trim(),{st:i},true);break;
  case 'shareWork':modal('Share homework',courses.filter(visible).map(e=>row('discuss:'+e.id,'homework',e.t,names[e.k])).join('')||caption('No assignments yet.'));break;
- case 'sharePlan':modal('Share a plan',schedule.filter(visible).map(e=>row('postEvent:'+schedule.indexOf(e),'calendar',e.t,e.time)).join('')||caption('No plans yet.'));break;
- case 'postEvent':{const e=schedule[i];dismiss();send(e.t+' · '+e.time+' · '+e.place);break}
+ case 'sharePlan':modal('Share a plan',schedule.filter(onToday).map(e=>row('postEvent:'+schedule.indexOf(e),'calendar',e.t,e.time)).join('')||caption('No plans yet.'));break;
+ case 'postEvent':{const e=schedule[i];dismiss();send(e.t+' · '+shortDay(e.d??0)+' · '+e.time+' · '+e.place);break}
  case 'photo':$('#picture').click();break;
  case 'seePhoto':modal('Photo','<img class="preview" src="'+getMsg(i).photo+'" alt="Family photo">');break;
  case 'retry':transmit(getMsg(i),room);if(claim?.id===i)render();break;
@@ -387,7 +384,7 @@ function routes(act,i,j){
  case 'confirmFlag':dismiss();toast('Flagged in this preview');break;
  case 'bottom':bottom();break;
  case 'receive':dismiss();receive('Is everyone up for pizza tonight? 🍕',false);break;
- case 'fromMsg':form('event',getMsg(i).t,getMsg(i).by);break
+ case 'fromMsg':eventForm({d:0,text:getMsg(i).t,who:getMsg(i).by});break
  }
 }
 draft.addEventListener('input',()=>{drafts.set(key(),draft.value);compose()});
@@ -403,13 +400,14 @@ feed.addEventListener('load',e=>{if(e.target.classList.contains('photo'))bottom(
 
 function action(value,el){
  const [act,arg,sub]=value.split(':'),i=Number(arg),j=Number(sub);
+ if(calendarAction(act,arg,j))return;
  switch(act){
  case 'tab':filter=-1;finished=false;navigate(arg);break;
  case 'close':dismiss();break;
  case 'profile':modal('Preview as',caption('Try the same day as a parent or a child. This switch is only for the design preview.')+
  names.map((n,k)=>b('as:'+k,face(k,38)+'<span>'+n+'<small>'+(k<2?'Parent':'Child')+'</small></span>'+(k===user?icon('check'):''),'row')).join(''));break;
  case 'as':
-   user=i;filter=-1;finished=false;failNext=false;room=0;
+   user=i;selected=0;audienceId=-1;calMode='month';timetableOnly=false;showDue=true;filter=-1;finished=false;failNext=false;room=0;
    navigate('home');showRoom();toast('Viewing as '+names[user]);break;
  case 'agenda':agenda();break;
  case 'pickupInfo':pickupInfo();break;
@@ -417,7 +415,7 @@ function action(value,el){
  case 'pickup':pickup();break;
  case 'release':pickup(true);break;
  case 'askRide':dismiss();toFamily();send('Can someone pick me up after football?',{ride:true});break;
- case 'event':{const e=schedule[i];modal(e.t,caption(e.time+' · '+esc(e.place))+'<p>'+names[e.k]+' · '+fromSchool(e)+'</p>'+b('chatEvent:'+i,icon('chat')+'Share in family chat','fill wide'));break}
+ case 'event':eventInfo(i);break;
  case 'chatEvent':dismiss();toFamily();routes('postEvent',i);break;
  case 'task':task(i);break;
  case 'step':{
@@ -437,18 +435,14 @@ function action(value,el){
    const e=courses[i];dismiss();toFamily();
    send(e.done?(kid()?'I finished this! 🎉':'Nice work, '+names[e.k]+'!'):(kid()?'Can someone help me with this?':names[e.k]+', want to work on this together?'),{task:i});break
  }
- case 'study':form('event','Study · '+courses[i].t,courses[i].k);break;
+ case 'study':eventForm({d:courses[i].d,text:'Study · '+courses[i].t,who:courses[i].k});break;
  case 'filter':filter=i;render();break;
  case 'filterKid':filter=i;finished=false;navigate('homework');break;
  case 'doneFilter':finished=!finished;render();break;
- case 'add':modal('Add to the family plan',row('addWork','homework','Homework','Add an assignment by hand')+row('addEvent','calendar','A plan for today','Practice, pickup or study time')+(kid()?'':row('connect:0','school','School connection','Import homework and timetable')));break;
+ case 'add':modal('Add to the family plan',row('addWork','homework','Homework','Add an assignment by hand')+row('addEvent','calendar','Calendar event','Practice, pickup or study time')+(kid()?'':row('connect:0','school','School connection','Import homework and timetable')));break;
  case 'addWork':form('work');break;
  case 'addEvent':form('event');break;
- case 'classes':{
-   if(!people().includes(i))return;
-   const items=schedule.filter(e=>e.k===i&&visible(e)&&!e.pickup&&(e.source||e.custom));
-   modal(names[i]+'’s timetable',caption('Wednesday, 14 October')+'<div class="list">'+items.sort(byTime).map(eventRow).join('')+'</div>'+b('agenda','Full family day','link wide'));break
- }
+ case 'classes':if(people().includes(i))jumpCal(0,'week',i,true);break;
  case 'calendarSource':calendarSource();break;
  case 'calendarLink':calendarPreview(i);break;
  case 'toggleCalendar':{
@@ -490,10 +484,10 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
    if(!$('#tray').hidden){closeTray();compose()}
    else if(quotes.has(key()))routes('cancelReply');
-   else if(page==='chat')navigate('home')
+   else if(page==='chat')navigate(priorTab)
  }
  if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!['TEXTAREA','INPUT'].includes(e.target.tagName)){
-   e.preventDefault();if(phone.matches&&page!=='chat')navigate('chat');draft.focus()
+   e.preventDefault();if((phone.matches||page==='calendar')&&page!=='chat')navigate('chat');draft.focus()
  }
 });
 let gesture;
@@ -510,4 +504,7 @@ phone.addEventListener('change',()=>{render();bottom()});
 $('#logo').innerHTML=mark+'<span>Fam<span>ETC</span></span>';
 $('[data-go=attach]').innerHTML=icon('plus',23);
 $('[data-go=stickers]').innerHTML=icon('smile',23);
+seedCalendar();
+if(location.hash==='#calendar')page='calendar';
+compactCal.addEventListener('change',()=>{if(page==='calendar')render()});
 render();showRoom();
