@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Fam ETC • Family planner</title><meta name="theme-color" content="#fcfbf8">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="bar"><button id="logo" data-go="tab:home" aria-label="Fam ETC home"></button><nav aria-label="Primary"></nav><div id="account"></div></div></header>
+<div class="workspace">
+<main id="planner" aria-label="Planner"></main>
+<aside id="room" aria-label="Chat">
+<div id="roomHead"></div>
+<div id="feed" role="log" aria-label="Messages" aria-live="polite"></div>
+<button hidden id="new" data-go="bottom">New messages ↓</button>
+<div id="bottom">
+<div id="suggest"></div>
+<div id="replying" hidden></div>
+<div id="tray" hidden></div>
+<div id="compose">
+<button data-go="attach" aria-label="Share from planner or add photo"></button>
+<textarea id="draft" placeholder="Message family…" rows="1" aria-label="Message"></textarea>
+<button data-go="stickers" aria-label="Emoji and stickers"></button>
+<button id="send" data-go="send" aria-label="Send message"></button>
+</div></div>
+</aside></div>
+<dialog aria-labelledby="dialogTitle"></dialog>
+<input id="picture" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<div id="toast" role="status"></div>
+<script src="art.js"></script><script src="app.js"></script>
+</body></html>
