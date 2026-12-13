@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#F4F5F7">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#fbfaf7">
   <title>Fam ETC — Family Planner</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -37,6 +37,8 @@
   <link rel="stylesheet" href="/css/today-learning.css">
   <link rel="stylesheet" href="/css/puzzle-studio.css">
   <link rel="stylesheet" href="/css/child-view.css">
+  <link rel="stylesheet" href="/css/school-day.css">
+  <link rel="stylesheet" href="/css/school-day-calendar.css">
   <!-- PDF.js is dynamically loaded on demand when a PDF upload is processed -->
 </head>
 <body>
@@ -106,264 +108,93 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════
-     APP SHELL — desktop rail, tablet kid top bar, Family Rings phone
-     navigation, main content, and docked family chat. isKidSession() adds
-     .kid-view to #dashboard-screen at boot; phones use the shared Family
-     Rings top and bottom navigation for every role.
+     APP SHELL — School Day 5-tab header & mobile bottom bar
+     (Today · Calendar · Homework · School · Chat), main planner,
+     and docked family chat.
 ═══════════════════════════════════════════════════════════ -->
 <div id="dashboard-screen" class="screen active">
-  <div class="app-shell">
+  <div class="app-shell" id="sd-app-shell">
 
-    <!-- Family Rings phone shell. It is deliberately separate from the
-         desktop rail so every role gets the same compact navigation. -->
-    <header class="fr-mobile-topbar" aria-label="Fam ETC">
-      <div class="fr-mobile-brand"><span class="fr-mobile-mark" aria-hidden="true">F</span><span>Fam ETC</span></div>
-      <button type="button" class="fr-mobile-avatar" id="mobile-user-avatar" aria-label="Open more navigation" onclick="document.getElementById('mobile-more-dialog').showModal()">F</button>
-    </header>
-    <nav class="fr-mobile-tabbar" aria-label="Primary navigation">
-      <button type="button" class="sidebar-nav-item active" data-tab="today" onclick="switchNavTab('today')" aria-label="Today"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg><span>Today</span></button>
-      <button type="button" class="sidebar-nav-item" data-tab="calendar" onclick="switchNavTab('calendar')" aria-label="Calendar"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 3v4M16 3v4"></path></svg><span>Calendar</span></button>
-      <button type="button" class="sidebar-nav-item" data-tab="homework" onclick="switchNavTab('homework')" aria-label="Homework"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2z"></path><path d="M4 21a2 2 0 0 1 2-2h14"></path></svg><span>Homework</span></button>
-      <button type="button" class="sidebar-nav-item" data-tab="goals" onclick="switchNavTab('goals')" aria-label="Goals"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4.5"></circle><circle cx="12" cy="12" r="1" fill="currentColor"></circle></svg><span>Goals</span></button>
-      <button type="button" class="sidebar-nav-item" onclick="document.getElementById('mobile-more-dialog').showModal()" aria-label="More"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg><span>More</span></button>
-    </nav>
-    <dialog class="fr-mobile-more" id="mobile-more-dialog" aria-label="More navigation">
-      <div class="fr-mobile-more-header"><strong>More</strong><button type="button" aria-label="Close menu" onclick="this.closest('dialog').close()">×</button></div>
-      <button type="button" data-tab="hermes" onclick="this.closest('dialog').close();switchNavTab('hermes')">Cuety</button>
-      <button type="button" data-tab="activities" onclick="this.closest('dialog').close();switchNavTab('activities')">Activities</button>
-      <a href="/trips">Trips</a>
-      <a class="parent-only" href="/meals">Meals</a>
-      <button type="button" data-tab="notes" onclick="this.closest('dialog').close();switchNavTab('notes')">Notes</button>
-      <button type="button" data-tab="settings" onclick="this.closest('dialog').close();switchNavTab('settings')">Settings</button>
-      <a class="parent-only" href="/security">Account &amp; passkeys</a>
-      <button type="button" class="fr-mobile-logout" onclick="this.closest('dialog').close();handleLogout()">Log out</button>
-    </dialog>
+    <header class="sd-header" aria-label="Fam ETC navigation">
+      <div class="sd-bar">
+        <button type="button" class="sd-logo" id="sd-logo-btn" aria-label="Fam ETC home">
+          <svg viewBox="0 0 48 46" width="36" height="35" aria-hidden="true">
+            <path d="M3 18 19 4q5-4 10 0l16 14v17q0 8-9 8H12q-9 0-9-8Z" fill="#6943ed"/>
+            <g stroke="#ffffff" stroke-linecap="round" stroke-width="3.6" fill="none">
+              <path d="M14 27q10 14 20 0"/>
+              <path d="M17 19v2m14-2v2"/>
+            </g>
+            <circle cx="41" cy="7" r="5.6" fill="#ffae36"/>
+          </svg>
+          <span class="sd-logo-text">Fam<span class="sd-logo-accent">ETC</span></span>
+        </button>
 
-    <!-- Kid top bar (kid sessions only — CSS-gated via .kid-view) -->
-    <div class="kid-topbar">
-      <div class="kid-topbar-avatar" id="kid-topbar-avatar"></div>
-      <nav class="kid-topbar-nav">
-        <button class="kid-topbar-nav-item sidebar-nav-item active" data-tab="today" onclick="switchNavTab('today')" aria-label="Today" title="Today">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="hermes" onclick="switchNavTab('hermes')" aria-label="Cuety" title="Cuety">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14 10L22 12L14 14L12 22L10 14L2 12L10 10Z"></path></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="calendar" onclick="switchNavTab('calendar')" aria-label="Calendar" title="Calendar">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 3v4M16 3v4"></path></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="homework" onclick="switchNavTab('homework')" aria-label="Homework" title="Homework">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2z"></path><path d="M4 21a2 2 0 0 1 2-2h14"></path></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="goals" onclick="switchNavTab('goals')" aria-label="Goals" title="Goals">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4.5"></circle><circle cx="12" cy="12" r="1" fill="currentColor"></circle></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="activities" onclick="switchNavTab('activities')" aria-label="Activities" title="Activities">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
-        </button>
-        <button class="kid-topbar-nav-item sidebar-nav-item" data-tab="settings" onclick="switchNavTab('settings')" aria-label="Settings" title="Settings">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg>
-        </button>
-      </nav>
-    </div>
-
-    <div class="main-content-wrap">
-
-      <!-- Sidebar (parent sessions — CSS-hidden for .kid-view) -->
-      <aside class="app-sidebar">
-        <div class="sidebar-brand">
-          <div class="sidebar-brand-mark">F</div>
-          <span class="sidebar-brand-name">Fam ETC</span>
-        </div>
-        <nav class="sidebar-nav">
-          <button class="sidebar-nav-item active" data-tab="today" onclick="switchNavTab('today')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"></path></svg>
+        <nav class="sd-nav" id="sd-nav" aria-label="Primary">
+          <button type="button" class="sd-nav-btn active" data-sd-tab="today" aria-current="page">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v9q0 2-2 2h-5v-5a2 2 0 0 0-4 0v5H5q-2 0-2-2Z"/></svg>
             <span>Today</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="hermes" onclick="switchNavTab('hermes')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L14 10L22 12L14 14L12 22L10 14L2 12L10 10Z"></path></svg>
-            <span>Cuety</span>
-            <span class="sidebar-nav-badge" id="sidebar-hermes-badge" hidden>0</span>
-          </button>
-          <button class="sidebar-nav-item" data-tab="calendar" onclick="switchNavTab('calendar')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 3v4M16 3v4"></path></svg>
+          <button type="button" class="sd-nav-btn" data-sd-tab="calendar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3M8 3v4m8-4v4M3 10h18m-13 5h2m4 0h2"/></svg>
             <span>Calendar</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="homework" onclick="switchNavTab('homework')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2z"></path><path d="M4 21a2 2 0 0 1 2-2h14"></path></svg>
+          <button type="button" class="sd-nav-btn" data-sd-tab="homework">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>
             <span>Homework</span>
-            <span class="sidebar-nav-badge" id="sidebar-homework-badge" hidden>0</span>
+            <span class="sd-nav-badge" id="sd-homework-badge" hidden>0</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="goals" onclick="switchNavTab('goals')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4.5"></circle><circle cx="12" cy="12" r="1" fill="currentColor"></circle></svg>
-            <span>Goals</span>
+          <button type="button" class="sd-nav-btn" data-sd-tab="school">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9 12 4l10 5-10 5-10-5ZM6 11v6q6 5 12 0v-6m4-2v7"/></svg>
+            <span id="sd-nav-school-label">School</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="activities" onclick="switchNavTab('activities')">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
-            <span>Activities</span>
+          <button type="button" class="sd-nav-btn" data-sd-tab="chat">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18C-2 10 5 3 12 3c6 0 10 4 10 9s-5 9-12 8l-6 2z"/><circle cx="8.5" cy="11.5" r=".7" fill="currentColor"/><circle cx="12" cy="11.5" r=".7" fill="currentColor"/><circle cx="15.5" cy="11.5" r=".7" fill="currentColor"/></svg>
+            <span>Chat</span>
+            <span class="sd-nav-badge" id="sd-chat-badge" hidden>0</span>
           </button>
-          <!-- Trips (Phase C) — a separate standalone page (public/trips.html),
-               not a dashboard tab, so this is a plain link, not switchNavTab. -->
-          <a class="sidebar-nav-item" href="/trips" style="text-decoration:none">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"></path></svg>
-            <span>Trips</span>
-          </a>
-          <!-- Meals — same pattern as Trips: a separate standalone page
-               (public/meals.html), not a dashboard tab. -->
-          <a class="sidebar-nav-item" href="/meals" style="text-decoration:none">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h16a1 1 0 0 1 1 1 7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7 1 1 0 0 1 1-1Z"></path><path d="M4.5 13a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1h.5"></path><path d="M19.5 13a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1h-.5"></path><path d="M9 8c0-1 1-1.5 1-2.5S9 4 9 3"></path><path d="M14 8c0-1 1-1.5 1-2.5S14 4 14 3"></path></svg>
-            <span>Meals</span>
-          </a>
         </nav>
-        <div id="child-nav" hidden></div>
-        <div class="sidebar-spacer"></div>
-        <div class="sidebar-bottom">
-          <button class="sidebar-nav-item" data-tab="notes" onclick="switchNavTab('notes')" style="padding:9px 10px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-            <span>Notes</span>
+
+        <div class="sd-account" id="account">
+          <button type="button" class="sd-btn-fill" id="sd-add-btn" aria-label="Add">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+            <span class="sd-add-label" id="sd-add-label">Add</span>
           </button>
-          <button class="sidebar-nav-item" data-tab="settings" onclick="switchNavTab('settings')" style="padding:9px 10px">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"></path></svg>
-            <span>Settings</span>
+          <button type="button" class="sd-profile" id="sd-profile-btn" aria-label="Family tools and account">
+            <span class="sd-profile-avatar" id="sd-profile-avatar">F</span>
+            <span class="sd-profile-name" id="sd-profile-name">Account</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
-          <div class="sidebar-user-menu" id="sidebar-user-menu">
-            <div class="sidebar-user" onclick="toggleUserMenu()">
-              <div class="sidebar-user-avatar" id="user-avatar" tabindex="0"></div>
-              <div>
-                <div class="sidebar-user-name" id="user-name-display"></div>
-                <div class="sidebar-user-role" id="sidebar-user-role"></div>
-              </div>
-            </div>
-            <div class="user-dropdown" id="user-dropdown">
-              <div class="dropdown-name" id="user-name-display-2"></div>
-              <hr class="dropdown-divider">
-              <a class="dropdown-item" href="/security" style="display:block;text-decoration:none;color:inherit">🔐 Security &amp; passkeys</a>
-              <a class="dropdown-item" id="nav-billing-link" href="/billing" style="display:block;text-decoration:none;color:inherit">💳 Billing</a>
-              <button class="dropdown-item logout-item" onclick="handleLogout()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/></svg> Logout</button>
-            </div>
-          </div>
         </div>
-      </aside>
+      </div>
+    </header>
+
+    <div class="main-content-wrap sd-workspace">
 
       <!-- Main -->
-      <main class="main-content">
+      <main class="main-content" id="planner" aria-label="Planner">
 
         <!-- Pending kid sign-in requests (parents only) — a kid asked to join on a
              device; a parent approves/denies here. Populated by renderKidAccessRequests(). -->
         <div id="kid-requests-banner" class="kid-requests-banner" hidden></div>
 
-        <!-- Today Tab — the Needs-You Stack. Three bands: what needs you beside
-             today's schedule; the children beside dinner and habits; Daily 4
-             beside the weekly challenge. Lists are rendered by
-             renderTodayScreen() (app.js); the learning widgets keep their
-             mounted panels so drafts and puzzle progress survive tab changes. -->
         <div id="tab-child" class="tab-panel" hidden></div>
+
+        <!-- Today Tab — School Day calm start screen (Greeting + Decision Hero +
+             Pending Homework (max 3) + Today's Upcoming Plans). -->
         <div class="tab-panel active" id="tab-today">
-          <header class="today-header">
-            <div class="today-greeting-col">
-              <h1 class="today-greeting" id="today-greeting"></h1>
-              <p class="today-summary" id="today-summary"><span id="today-date-label"></span><span id="today-summary-needs"></span><span id="today-summary-events"></span></p>
+          <div id="sd-today-root"></div>
+        </div>
+
+        <!-- Personal Space Tab (Daily 4, learning, habits, puzzles) — reachable
+             via Family tools -> Personal space so Today stays focused. -->
+        <div class="tab-panel" id="tab-personal">
+          <header class="sd-personal-header">
+            <div>
+              <h1>Personal space</h1>
+              <p class="sd-personal-note">Daily 4, reflections, habits, and optional puzzle play.</p>
             </div>
-            <div class="today-sync-status" id="today-sync-status" hidden>
-              <span class="today-sync-dot" id="today-sync-dot"></span><span id="today-sync-text"></span>
-            </div>
+            <button type="button" class="sd-btn-soft" data-sd-tab-jump="today">Back to Today</button>
           </header>
-
-          <section class="today-actions-card fr-hero" id="today-actions-card" aria-labelledby="today-actions-title">
-            <div id="today-parent-ring" class="fr-you-ring" aria-live="polite"></div>
-            <div class="fr-hero-actions">
-              <div class="today-section-head">
-                <h2 id="today-actions-title">Needs you</h2>
-                <button type="button" id="today-actions-count" class="today-link" onclick="openAllFamilyActions()">See all</button>
-              </div>
-              <div id="today-actions-status" class="today-actions-status" role="status" aria-live="polite"></div>
-              <div id="today-actions-list" class="today-actions-list"></div>
-              <div id="today-actions-footer" class="today-actions-footer"></div>
-            </div>
-            <div class="fr-composer-wrap">
-                <div id="today-action-composer" class="today-action-composer" hidden>
-                  <div class="today-action-composer-header">
-                    <div>
-                      <h3>Add a family action</h3>
-                      <p>Give the next step a clear home. You can change the details later.</p>
-                    </div>
-                    <button type="button" class="today-action-close btn-link" onclick="closeTodayActionComposer()">Cancel</button>
-                  </div>
-                  <form id="today-action-form" onsubmit="saveTodayAction(event)">
-                    <div class="form-group">
-                      <label for="today-action-title">Action</label>
-                      <input type="text" id="today-action-title" maxlength="200" required aria-describedby="today-action-form-error"
-                             placeholder="Pack uniforms for Friday">
-                    </div>
-                    <div class="today-action-form-grid">
-                      <div class="form-group">
-                        <label for="today-action-due-date">Due date <span>(optional)</span></label>
-                        <input type="date" id="today-action-due-date">
-                      </div>
-                      <div class="form-group">
-                        <label for="today-action-due-time">Time <span>(optional)</span></label>
-                        <input type="time" id="today-action-due-time">
-                      </div>
-                      <div class="form-group">
-                        <label for="today-action-assignee">For</label>
-                        <select id="today-action-assignee" aria-describedby="today-action-assignee-help">
-                          <option value="family">Family / shared</option>
-                        </select>
-                        <span id="today-action-assignee-help" class="today-action-field-help">The whole family can see shared actions.</span>
-                      </div>
-                      <div class="form-group today-action-notes-group">
-                        <label for="today-action-notes">Notes <span>(optional)</span></label>
-                        <textarea id="today-action-notes" rows="2" maxlength="2000" placeholder="Anything helpful to remember"></textarea>
-                      </div>
-                    </div>
-                    <div id="today-action-form-error" class="error-msg today-action-form-error" role="alert" hidden></div>
-                    <div class="today-action-form-actions">
-                      <button type="button" class="btn-secondary" onclick="closeTodayActionComposer()">Cancel</button>
-                      <button type="submit" class="btn-primary" id="today-action-save-btn">Add action</button>
-                    </div>
-                  </form>
-                </div>
-
-            </div>
-          </section>
-          <section class="today-setup-card parent-only" id="today-setup-card" aria-labelledby="today-setup-title" hidden>
-            <div class="today-setup-header">
-              <div>
-                <h2 id="today-setup-title">Make Fam ETC useful this week <span class="today-count" id="today-setup-progress"></span></h2>
-                <p id="today-setup-intro">A few small connections now will save time later. You can come back whenever you're ready.</p>
-              </div>
-              <div class="today-setup-header-actions">
-                <button type="button" class="today-link" id="today-setup-skip-btn" onclick="skipTodaySetup()">Dismiss</button>
-              </div>
-            </div>
-            <div id="today-setup-content"></div>
-          </section>
-
-
-          <section class="today-people" aria-label="Children's progress">
-            <h2 id="today-fams-title" class="today-sr">Children</h2>
-            <div id="today-fams-body" class="fr-kids" aria-live="polite"></div>
-            <div class="fr-legend" aria-label="Ring legend">
-              <span><i class="fr-legend-hw"></i>Homework (outer)</span><span><i class="fr-legend-d3"></i>Daily 4 (middle)</span><span><i class="fr-legend-hab"></i>Habits (inner)</span><span><i class="fr-legend-fams"></i>Fams this week</span>
-            </div>
-              <section class="today-homework-card" id="today-homework-card" aria-labelledby="today-homework-title" hidden>
-                <div class="today-section-head">
-                  <h3 id="today-homework-title">Your homework</h3>
-                  <span class="today-count" id="today-homework-count"></span>
-                  <div class="today-section-actions"><a href="#" class="today-link" onclick="switchNavTab('homework');return false">All homework<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a></div>
-                </div>
-                <div id="today-homework-list"></div>
-              </section>
-          </section>
-          <section class="today-agenda-card" aria-labelledby="today-agenda-title">
-            <div class="today-section-head">
-              <h2 id="today-agenda-title">Today <span id="today-schedule-count"></span></h2>
-              <a href="/meals" class="fr-tonight" id="today-meals-card" hidden><span id="today-meals-body"></span></a>
-              <button type="button" id="today-add-event-btn" class="today-link" onclick="openAddEventModal()" aria-label="Add event">+ Event</button>
-            </div>
-            <div id="today-schedule-list" class="fr-day-scroll"></div>
-            <div class="today-tomorrow" id="today-tomorrow" hidden><h3>Tomorrow</h3><div id="today-tomorrow-row" class="fr-day-scroll"></div></div>
-          </section>
           <div class="fr-learning-tiles">
                 <div class="daily5-tabs" id="daily5-tabs" role="tablist" aria-label="Daily 4 activities">
                   <button type="button" id="daily5-tab-news" role="tab" aria-controls="daily5-panel-news" aria-selected="true" tabindex="0" onclick="selectDaily5Activity('news')"><span class="fr-learning-ring" id="fr-learning-news"></span><span><b>News</b><small>Stories today</small></span></button>
@@ -444,9 +275,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
                 <!-- Interesting News — headline is a real link straight to the
                      article; the summary + reflection composer show under the
-                     list as soon as a story is selected (toggleNewsDetails()
-                     stays wired for compatibility but #news-more-btn is
-                     visually retired — see today-learning.css). -->
+                     list as soon as a story is selected. -->
                 <section class="daily5-panel" id="daily5-panel-news" role="tabpanel" tabindex="0" aria-labelledby="daily5-tab-news">
                 <div class="widget-news" id="widget-news">
                   <div class="fam-enrich-lock" id="lock-news" hidden></div>
@@ -481,9 +310,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
                   <span class="challenge-chip" data-days="6,0">Sat–Sun · Crossword</span>
                 </div>
                 <p class="today-sr" id="challenge-today-sr"></p>
-                <!-- Daily Brain Teaser — always visible in-card; day-ramped
-                     question count from the brainteaser API, resurfacing
-                     previously-wrong ones. -->
                 <section class="daily5-panel" id="daily5-panel-quiz" aria-label="Brain teaser" hidden>
                 <div class="widget-quiz" id="widget-quiz">
                   <div class="fam-enrich-lock" id="lock-quiz" hidden></div>
@@ -526,13 +352,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           </div>
         </div>
 
-        <!-- Cuety Tab — the private per-user assistant thread, moved off
-             Today into its own nav tab (docs/HERMES-THREADS-CONTRACT.md).
-             "Waiting on you" lists actionable open hermes-nudge/approval
-             cards; the conversation below shows every message; the composer
-             posts through the same send path as the chat dock's Cuety room
-             (see handleSendHermesMessage in app.js). Filled by
-             renderHermesPage(). -->
+        <!-- Cuety Tab — the private per-user assistant thread -->
         <div class="tab-panel" id="tab-hermes">
           <header class="hermes-page-header">
             <h1 class="page-title">Cuety</h1>
@@ -551,66 +371,70 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           </section>
         </div>
 
-        <!-- Calendar Tab (canvas 1b) — one calendar surface with the header
-             carrying view/date controls plus compact utility actions. -->
+        <!-- Calendar Tab (School Day full-width Calendar mounted into #sd-calendar-root) -->
         <div class="tab-panel" id="tab-calendar">
-          <div class="cal-page-header">
-            <h1 class="page-title">Calendar</h1>
-            <div id="kid-switcher-calendar" class="kid-switcher"></div>
-            <div class="page-header-spacer"></div>
-            <div class="cal-view-btns">
-              <button class="view-btn active" id="btn-week" onclick="setCalView('week')">Week</button>
-              <button class="view-btn" id="btn-month" onclick="setCalView('month')">Month</button>
-            </div>
-            <div class="cal-pager">
-              <button class="cal-nav-btn" onclick="calPrev()" aria-label="Previous">‹</button>
-              <span id="cal-title" class="cal-title micro-label"></span>
-              <button class="cal-nav-btn" onclick="calNext()" aria-label="Next">›</button>
-            </div>
-            <div class="cal-header-actions" aria-label="Calendar tools">
-              <div class="cal-upload-utility">
-                <button type="button" class="btn-secondary cal-header-action" onclick="openUploadModal()">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.1-9.1a4 4 0 0 1 5.7 5.7L9.7 17.7a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg> Upload schedule
+          <div id="sd-calendar-root"></div>
+          <div id="sd-calendar-legacy" hidden>
+            <div class="cal-page-header">
+              <h1 class="page-title">Calendar</h1>
+              <div id="kid-switcher-calendar" class="kid-switcher"></div>
+              <div class="page-header-spacer"></div>
+              <div class="cal-view-btns">
+                <button class="view-btn active" id="btn-week" onclick="setCalView('week')">Week</button>
+                <button class="view-btn" id="btn-month" onclick="setCalView('month')">Month</button>
+              </div>
+              <div class="cal-pager">
+                <button class="cal-nav-btn" onclick="calPrev()" aria-label="Previous">‹</button>
+                <span id="cal-title" class="cal-title micro-label"></span>
+                <button class="cal-nav-btn" onclick="calNext()" aria-label="Next">›</button>
+              </div>
+              <div class="cal-header-actions" aria-label="Calendar tools">
+                <div class="cal-upload-utility">
+                  <button type="button" class="btn-secondary cal-header-action" onclick="openUploadModal()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9.1-9.1a4 4 0 0 1 5.7 5.7L9.7 17.7a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg> Upload schedule
+                  </button>
+                  <div class="calendar-footer" id="calendar-footer"></div>
+                </div>
+                <button type="button" class="btn-secondary cal-header-action" id="sidebar-add-school-cal" onclick="openAddSchoolCalendarModal()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-5 9 5-9 5z"/><path d="M7 12.2V17c2.8 1.7 7.2 1.7 10 0v-4.8M21 10v5"/></svg> Add school calendar
                 </button>
-                <div class="calendar-footer" id="calendar-footer"></div>
               </div>
-              <button type="button" class="btn-secondary cal-header-action" id="sidebar-add-school-cal" onclick="openAddSchoolCalendarModal()">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-5 9 5-9 5z"/><path d="M7 12.2V17c2.8 1.7 7.2 1.7 10 0v-4.8M21 10v5"/></svg> Add school calendar
-              </button>
+              <button class="btn-primary" id="calendar-add-event-btn" onclick="openCalendarAddEvent()">+ Add</button>
             </div>
-            <button class="btn-primary" id="calendar-add-event-btn" onclick="openCalendarAddEvent()">+ Add</button>
-          </div>
 
-          <div class="calendar-tab-layout">
-            <section class="calendar-main">
-              <div class="calendar-grid-scroll"><div id="calendar-grid" class="calendar-grid"></div></div>
-              <div class="calendar-upload-history" id="uploads-history" hidden>
-                <div class="micro-label">Uploaded schedules</div>
-                <div id="uploads-list" class="uploads-list"></div>
-              </div>
-            </section>
+            <div class="calendar-tab-layout">
+              <section class="calendar-main">
+                <div class="calendar-grid-scroll"><div id="calendar-grid" class="calendar-grid"></div></div>
+                <div class="calendar-upload-history" id="uploads-history" hidden>
+                  <div class="micro-label">Uploaded schedules</div>
+                  <div id="uploads-list" class="uploads-list"></div>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
 
-        <!-- Homework Tab (canvas 1c) — grouped by urgency: Overdue/Due today/
-             This week/Later/Done this week (renderHomeworkHub in app.js). -->
+        <!-- Homework Tab (School Day Homework rendered into #sd-homework-root) -->
         <div class="tab-panel" id="tab-homework">
-          <div class="homework-hub-header">
-            <h1 class="page-title">Homework</h1>
-            <div id="kid-switcher-homework" class="kid-switcher"></div>
-            <select id="homework-subject-filter" aria-label="Filter homework by subject" class="homework-filter-select" onchange="renderHomeworkHub()">
-              <option value="">All subjects</option>
-            </select>
-            <div class="page-header-spacer"></div>
-            <button type="button" class="btn-secondary" id="school-import-btn" onclick="openSchoolAccountModal()" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-5 9 5-9 5z"/><path d="M7 12.2V17c2.8 1.7 7.2 1.7 10 0v-4.8M21 10v5"/></svg> Import from school</button>
-            <button type="button" class="btn-secondary" onclick="openSnapHomeworkModal()">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><circle cx="12" cy="13" r="4"></circle><path d="M9 7l1.5-3h3L15 7"></path></svg>
-              Scan diary
-            </button>
-            <button type="button" class="btn-primary" onclick="openAddHomeworkModal()">+ Add</button>
+          <div id="sd-homework-root"></div>
+          <div id="sd-homework-legacy" hidden>
+            <div class="homework-hub-header">
+              <h1 class="page-title">Homework</h1>
+              <div id="kid-switcher-homework" class="kid-switcher"></div>
+              <select id="homework-subject-filter" aria-label="Filter homework by subject" class="homework-filter-select" onchange="renderHomeworkHub()">
+                <option value="">All subjects</option>
+              </select>
+              <div class="page-header-spacer"></div>
+              <button type="button" class="btn-secondary" id="school-import-btn" onclick="openSchoolAccountModal()" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-5 9 5-9 5z"/><path d="M7 12.2V17c2.8 1.7 7.2 1.7 10 0v-4.8M21 10v5"/></svg> Import from school</button>
+              <button type="button" class="btn-secondary" onclick="openSnapHomeworkModal()">Scan diary</button>
+              <button type="button" class="btn-primary" onclick="openAddHomeworkModal()">+ Add</button>
+            </div>
+            <div id="homework-list" class="homework-list"></div>
           </div>
-          <div id="homework-list" class="homework-list"></div>
         </div>
+
+        <!-- School Tab (rendered by window.FamSchool.render()) -->
+        <div class="tab-panel" id="tab-school"></div>
 
         <!-- Notes Tab — day-grouped timeline of notes (quotes reflections,
              social-emotional check-ins, news responses, SAT + chat pins, manual
@@ -1024,6 +848,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         </div>
       </div>
       <div class="form-group">
+        <label for="event-location">Location</label>
+        <input type="text" id="event-location" maxlength="120" placeholder="North gate, Studio 2…">
+      </div>
+      <div class="form-group">
         <label>Notes</label>
         <textarea id="event-notes" placeholder="Any extra details…" rows="2"></textarea>
       </div>
@@ -1136,6 +964,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       <div class="detail-row" id="detail-through-row" style="display:none"><span class="detail-icon">📆</span><span id="detail-through"></span></div>
       <div class="detail-row" id="detail-repeat-row" style="display:none"><span class="detail-icon">↻</span><span id="detail-repeat"></span></div>
       <div class="detail-row" id="detail-driver-row" style="display:none"><span class="detail-icon">🚗</span><span id="detail-driver"></span></div>
+      <div class="detail-row" id="detail-location-row" style="display:none"><span class="detail-icon">📍</span><span id="detail-location"></span></div>
       <div class="detail-row" id="detail-notes-row"><span class="detail-icon">📝</span><span id="detail-notes"></span></div>
     </div>
     <p id="detail-readonly-hint" class="text-muted" style="display:none;margin:8px 0 0"></p>
@@ -1634,6 +1463,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
   </div>
 </div>
 
+<!-- School Day Dialog (Family tools & Account, Add menu, Homework detail/celebration) -->
+<dialog id="sd-dialog" class="sd-dialog" aria-labelledby="sd-dialog-title"></dialog>
+
 <!-- Toast -->
 <div id="toast" class="toast" role="alert" aria-live="polite"></div>
 <!-- Confetti canvas (celebration animation for kid completions) -->
@@ -1659,6 +1491,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 <script src="/js/puzzle-studio.js"></script>
 <script src="/js/today-calm.js"></script>
 <script src="/js/app.js"></script>
+<script src="/js/school-day-nav.js"></script>
+<script src="/js/school-day-today.js"></script>
+<script src="/js/school-day-calendar.js"></script>
+<script src="/js/school-day-homework.js"></script>
+<script src="/js/school-day-school.js"></script>
+<script src="/js/school-day-chat.js"></script>
 <script>
   document.getElementById('first-run-create-form').addEventListener('submit', handleCreateFamily);
   document.getElementById('first-run-join-form').addEventListener('submit', handleJoinFamily);
