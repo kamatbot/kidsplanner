@@ -207,13 +207,13 @@ test("chat replyTo validates target, stores encrypted at rest, and enforces retr
   const { mom, dad, fam } = setupHousehold("Reply");
   const otherFam = setupHousehold("ReplyOther").fam;
 
+  const secretSnippet = "Super secret reply snippet 98765";
   const targetRes = await invoke(routes["POST /api/chat/messages"], {
     user: mom,
-    body: { text: "Who can grab Leo at 3:30?" },
+    body: { text: secretSnippet },
   });
   const targetId = targetRes.body.message.id;
-
-  const secretSnippet = "Super secret reply snippet 98765";
+  const momName = targetRes.body.message.senderName || "";
   const retryKey = "reply-retry-key-123456";
   const replyRes = await invoke(routes["POST /api/chat/messages"], {
     user: dad,
@@ -226,9 +226,18 @@ test("chat replyTo validates target, stores encrypted at rest, and enforces retr
   assert.equal(replyRes.statusCode, 200);
   assert.deepEqual(replyRes.body.message.replyTo, {
     messageId: targetId,
-    senderName: "Mom",
+    senderName: momName,
     snippet: secretSnippet,
   });
+
+  // The quote comes from the stored target: a client can't spoof sender or words.
+  const spoofRes = await invoke(routes["POST /api/chat/messages"], {
+    user: dad,
+    body: { text: "Sure", replyTo: { messageId: targetId, senderName: "Grandma", snippet: "I never said this" } },
+  });
+  assert.equal(spoofRes.statusCode, 200);
+  assert.equal(spoofRes.body.message.replyTo.snippet, secretSnippet);
+  assert.equal(spoofRes.body.message.replyTo.senderName, momName);
 
   if (chat.getBackend() === "sqlite") {
     const chatStore = require("../lib/chat-store");
@@ -374,6 +383,14 @@ test("chat structured cards validate ownership on POST and redact sibling homewo
     user: mom,
     body: { text: "Other hw", card: { type: "homework", id: otherHw.id } },
   })).statusCode, 404);
+
+  // School-feed events (web id "school-<sub>-<uid>") aren't family events but stay shareable.
+  const feedShare = await invoke(routes["POST /api/chat/messages"], {
+    user: mom,
+    body: { text: "Assembly", card: { type: "event", id: "school-sub1-uid9", title: "Whole school assembly" } },
+  });
+  assert.equal(feedShare.statusCode, 200);
+  assert.deepEqual(feedShare.body.message.card, { type: "event", id: "school-sub1-uid9", title: "Whole school assembly" });
 
   // Parent shares Mia's homework card
   const parentSharedHwB = await invoke(routes["POST /api/chat/messages"], {
