@@ -6,6 +6,7 @@ struct TodayScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAddEvent = false
     @State private var showAccountSheet = false
+    @State private var showSchool = false
     @State private var showActionsSheet = false
     @State private var detailHomeworkID: String?
     @State private var detailEventRef: TodayEventRef?
@@ -186,6 +187,17 @@ struct TodayScreen: View {
             }
         }
         .sheet(isPresented: $showAccountSheet) { FamilyAccountSheet() }
+        .sheet(isPresented: $showSchool) {
+            NavigationStack {
+                SchoolScreen()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showSchool = false }
+                        }
+                    }
+            }
+            .tint(Palette.sdViolet)
+        }
         .sheet(isPresented: $showActionsSheet) { FamilyRingsActionsSheet() }
         .sheet(item: Binding(
             get: { detailHomeworkID.map { HWRef(id: $0) } },
@@ -219,7 +231,7 @@ struct TodayScreen: View {
     }
 
     private func openSchoolTab() {
-        store.pendingTab = .school
+        showSchool = true
     }
 
     private func openSchoolEventDetail(_ ev: CalendarEvent) {

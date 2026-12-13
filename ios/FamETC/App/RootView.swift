@@ -4,9 +4,9 @@ import SwiftUI
 // Do not branch the screen tree by device idiom: doing so recreates local drafts,
 // navigation stacks, and web views when the available space changes.
 // Primary 5 destinations in exact School Day order:
-// Today · Calendar · Homework · School (My school for kids) · Chat.
+// Today · Calendar · Homework · Daily · Chat. School connection opens from Today.
 enum Tab: String, CaseIterable, Identifiable {
-    case today, calendar, homework, school, chat
+    case today, calendar, homework, daily, chat
     var id: String { rawValue }
 
     var label: String {
@@ -14,14 +14,9 @@ enum Tab: String, CaseIterable, Identifiable {
         case .today: return "Today"
         case .calendar: return "Calendar"
         case .homework: return "Homework"
-        case .school: return "School"
+        case .daily: return "Daily"
         case .chat: return "Chat"
         }
-    }
-
-    func displayLabel(isParent: Bool) -> String {
-        if self == .school && !isParent { return "My school" }
-        return label
     }
 
     var icon: String {
@@ -29,7 +24,7 @@ enum Tab: String, CaseIterable, Identifiable {
         case .today: return "sun.max.fill"
         case .calendar: return "calendar"
         case .homework: return "book.closed.fill"
-        case .school: return "graduationcap.fill"
+        case .daily: return "sparkles"
         case .chat: return "bubble.left.and.bubble.right.fill"
         }
     }
@@ -228,7 +223,7 @@ struct RootView: View {
             case "chat": selection = .chat
             case "calendar": selection = .calendar
             case "homework": selection = .homework
-            case "school": selection = .school
+            case "daily": selection = .daily
             case "trips": showHermesTrips = true
             case "meals": showHermesMeals = true
             default: break   // today starts on the today tab
@@ -304,10 +299,10 @@ struct RootView: View {
                 .accessibilityIdentifier("screen-homework")
                 .tabItem { Label(Tab.homework.label, systemImage: Tab.homework.icon) }
                 .tag(Tab.homework)
-            SchoolScreen()
-                .accessibilityIdentifier("screen-school")
-                .tabItem { Label(Tab.school.displayLabel(isParent: store.isParent), systemImage: Tab.school.icon) }
-                .tag(Tab.school)
+            DailyScreen(onOpenHomework: { selection = .homework })
+                .accessibilityIdentifier("screen-daily")
+                .tabItem { Label(Tab.daily.label, systemImage: Tab.daily.icon) }
+                .tag(Tab.daily)
             ChatTabHost()
                 .accessibilityIdentifier("screen-chat")
                 .badge(store.unreadChatCount)

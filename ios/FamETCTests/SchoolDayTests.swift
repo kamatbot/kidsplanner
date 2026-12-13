@@ -2,12 +2,9 @@ import XCTest
 @testable import FamETC
 
 final class SchoolDayTests: XCTestCase {
-    func testPrimaryTabsUseSchoolDayOrderAndKidSchoolLabel() {
-        XCTAssertEqual(Tab.allCases, [.today, .calendar, .homework, .school, .chat])
-        XCTAssertEqual(Tab.allCases.map(\.label), ["Today", "Calendar", "Homework", "School", "Chat"])
-        XCTAssertEqual(Tab.school.displayLabel(isParent: true), "School")
-        XCTAssertEqual(Tab.school.displayLabel(isParent: false), "My school")
-        XCTAssertEqual(Tab.today.displayLabel(isParent: false), "Today")
+    func testPrimaryTabsPutDailyBeforeChat() {
+        XCTAssertEqual(Tab.allCases, [.today, .calendar, .homework, .daily, .chat])
+        XCTAssertEqual(Tab.allCases.map(\.label), ["Today", "Calendar", "Homework", "Daily", "Chat"])
     }
 
     func testTodayDecisionPriorityRanking() {
