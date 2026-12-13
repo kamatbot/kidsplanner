@@ -1,13 +1,19 @@
 import SwiftUI
 
-/// Add a family appointment. Saves to the server-synced family events store, and
-/// the server posts a "📅 New event" card to chat.
+/// Add or edit a family appointment. Saves to the server-synced family events store,
+/// and the server posts a "📅 New event" card to chat.
 struct AddEventSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     var initialDate: Date = Date()
     var initialTitle: String = ""
     var initialTime: String? = nil
+    var initialEndTime: String? = nil
+    var initialLocation: String = ""
+    var initialNotes: String = ""
+    var initialKidId: String? = nil
+    var sourceType: String? = nil
+    var sourceId: String? = nil
     /// When set, the sheet edits this event in place (title/CTA become "Edit
     /// event"/"Save", fields prefill from it, and save() PATCHes instead of
     /// POSTing). Editing a recurring event updates the whole series.
@@ -17,6 +23,9 @@ struct AddEventSheet: View {
     @State private var date = Date()
     @State private var hasTime = false
     @State private var time = Date()
+    @State private var hasEndTime = false
+    @State private var endTime = Date()
+    @State private var location = ""
     @State private var notes = ""
     @State private var category = "other"
     @State private var kidId: String? = nil
@@ -28,6 +37,47 @@ struct AddEventSheet: View {
     @State private var hasRepeatUntil = false
     @State private var repeatUntilDate = Date()
     @State private var showSayPlans = false
+    @State private var validationError: String?
+
+    init(
+        initialDate: Date = Date(),
+        initialTitle: String = "",
+        initialTime: String? = nil,
+        initialEndTime: String? = nil,
+        initialLocation: String = "",
+        initialNotes: String = "",
+        initialKidId: String? = nil,
+        sourceType: String? = nil,
+        sourceId: String? = nil,
+        editing: FamilyEvent? = nil
+    ) {
+        self.initialDate = initialDate
+        self.initialTitle = initialTitle
+        self.initialTime = initialTime
+        self.initialEndTime = initialEndTime
+        self.initialLocation = initialLocation
+        self.initialNotes = initialNotes
+        self.initialKidId = initialKidId
+        self.sourceType = sourceType
+        self.sourceId = sourceId
+        self.editing = editing
+    }
+
+    init(draft: ChatEventDraft) {
+        let parsedDate = draft.date.flatMap { EventFmt.ymd.date(from: $0) } ?? Date()
+        self.init(
+            initialDate: parsedDate,
+            initialTitle: draft.title,
+            initialTime: draft.time,
+            initialEndTime: nil,
+            initialLocation: draft.location ?? "",
+            initialNotes: draft.notes ?? "",
+            initialKidId: draft.kidId,
+            sourceType: draft.sourceMessageId != nil ? "chat" : nil,
+            sourceId: draft.sourceMessageId,
+            editing: nil
+        )
+    }
 
     private let categories = ["school", "sports", "arts", "social", "other"]
     private let repeatOptions: [(value: String, label: String)] = [
@@ -39,13 +89,10 @@ struct AddEventSheet: View {
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && !saving }
     private var protectsDraftFromInteractiveDismissal: Bool {
         saving || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-            !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            !location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Rows offered in the "For" picker, beyond "Whole family": a parent may
-    /// target any kid; a kid session may only target themself (the server
-    /// enforces this too — resolveEventKidId coerces any other id to family —
-    /// but the UI shouldn't offer a choice that's a no-op).
     private var audienceKids: [Kid] {
         store.isParent ? store.kids : store.kids.filter { $0.id == store.me?.kidId }
     }
@@ -54,11 +101,10 @@ struct AddEventSheet: View {
         store.family?.parents ?? (store.family?.parentIds.map { Parent(id: $0, name: nil) } ?? [])
     }
 
-
     var body: some View {
         NavigationStack {
             Form {
-                if !isEditing && store.isParent {
+                if !isEditing && store.isParent && sourceType == nil {
                     Section {
                         Button { showSayPlans = true } label: {
                             Label("Say several plans at once", systemImage: "mic.fill")
@@ -69,14 +115,26 @@ struct AddEventSheet: View {
                 }
                 Section {
                     TextField("Title — e.g. Soccer practice ⚽", text: $title)
+                    TextField("Location (optional)", text: $location)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     Toggle("Set a time", isOn: $hasTime.animation())
                     if hasTime {
-                        DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute)
+                        DatePicker("Start time", selection: $time, displayedComponents: .hourAndMinute)
+                        Toggle("Set an end time", isOn: $hasEndTime.animation())
+                        if hasEndTime {
+                            DatePicker("End time", selection: $endTime, displayedComponents: .hourAndMinute)
+                        }
                     }
                     Toggle("Multi-day", isOn: $isMultiDay.animation())
                     if isMultiDay {
                         DatePicker("End date", selection: $endDate, in: date..., displayedComponents: .date)
+                    }
+                }
+                if let validationError {
+                    Section {
+                        Text(validationError)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.frDanger)
                     }
                 }
                 Section("Repeat") {
@@ -143,75 +201,130 @@ struct AddEventSheet: View {
             .sheet(isPresented: $showSayPlans) { KidAddPlansSheet(initialMode: .say, initialDate: date) }
         }
         .interactiveDismissDisabled(protectsDraftFromInteractiveDismissal)
-        .onAppear {
-            if let editing {
-                title = editing.title
-                if let d = EventFmt.ymd.date(from: editing.date) { date = d }
-                if let et = editing.endDate, !et.isEmpty, let d = EventFmt.ymd.date(from: et) {
-                    endDate = d
-                    isMultiDay = true
-                } else {
-                    endDate = editing.date.isEmpty ? Date() : (EventFmt.ymd.date(from: editing.date) ?? Date())
-                }
-                if let t = editing.time, !t.isEmpty, let parsed = EventFmt.hm.date(from: t) {
-                    let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
-                    if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
-                        hasTime = true
-                        time = combined
-                    }
-                }
-                notes = editing.notes ?? ""
-                category = editing.category ?? "other"
-                kidId = editing.kidId
-                driverMemberId = editing.driverMemberId
-                repeatRule = editing.repeatRule ?? "none"
-                repeatUntilDate = date
-                if let ru = editing.repeatUntil, !ru.isEmpty, let d = EventFmt.ymd.date(from: ru) {
-                    hasRepeatUntil = true
-                    repeatUntilDate = d
-                }
+        .onAppear { populateInitialValues() }
+    }
+
+    private func populateInitialValues() {
+        if let editing {
+            title = editing.title
+            location = editing.location ?? ""
+            if let d = EventFmt.ymd.date(from: editing.date) { date = d }
+            if let et = editing.endDate, !et.isEmpty, let d = EventFmt.ymd.date(from: et) {
+                endDate = d
+                isMultiDay = true
             } else {
-                // A kid's new event is theirs by default, so it buzzes on their watch.
-                if !store.isParent { kidId = store.me?.kidId }
-                date = initialDate
-                endDate = initialDate
-                repeatUntilDate = initialDate
-                if !initialTitle.isEmpty { title = initialTitle }
-                if let initialTime, let parsed = EventFmt.hm.date(from: initialTime) {
-                    let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
-                    if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
-                        hasTime = true
-                        time = combined
-                    }
+                endDate = editing.date.isEmpty ? Date() : (EventFmt.ymd.date(from: editing.date) ?? Date())
+            }
+            if let t = editing.time, !t.isEmpty, let parsed = EventFmt.hm.date(from: t) {
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+                if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
+                    hasTime = true
+                    time = combined
+                    endTime = Calendar.current.date(byAdding: .hour, value: 1, to: combined) ?? combined
+                }
+            }
+            if let end = editing.endTime, !end.isEmpty, let parsed = EventFmt.hm.date(from: end) {
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+                if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
+                    hasEndTime = true
+                    endTime = combined
+                }
+            }
+            notes = editing.notes ?? ""
+            category = editing.category ?? "other"
+            kidId = editing.kidId
+            driverMemberId = editing.driverMemberId
+            repeatRule = editing.repeatRule ?? "none"
+            repeatUntilDate = date
+            if let ru = editing.repeatUntil, !ru.isEmpty, let d = EventFmt.ymd.date(from: ru) {
+                hasRepeatUntil = true
+                repeatUntilDate = d
+            }
+        } else {
+            if !store.isParent { kidId = store.me?.kidId }
+            else if let initialKidId { kidId = initialKidId }
+            date = initialDate
+            endDate = initialDate
+            repeatUntilDate = initialDate
+            if !initialTitle.isEmpty { title = initialTitle }
+            if !initialLocation.isEmpty { location = initialLocation }
+            if !initialNotes.isEmpty { notes = initialNotes }
+            if let initialTime, let parsed = EventFmt.hm.date(from: initialTime) {
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+                if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
+                    hasTime = true
+                    time = combined
+                    endTime = Calendar.current.date(byAdding: .hour, value: 1, to: combined) ?? combined
+                }
+            }
+            if let initialEndTime, let parsed = EventFmt.hm.date(from: initialEndTime) {
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: parsed)
+                if let combined = Calendar.current.date(bySettingHour: comps.hour ?? 0, minute: comps.minute ?? 0, second: 0, of: date) {
+                    hasEndTime = true
+                    endTime = combined
                 }
             }
         }
     }
 
     private func save() {
+        validationError = nil
+        let startHHMM = hasTime ? EventFmt.hm.string(from: time) : nil
+        let endHHMM = (hasTime && hasEndTime) ? EventFmt.hm.string(from: endTime) : nil
+        if let s = startHHMM, let e = endHHMM, e <= s {
+            validationError = "End time must be after start time."
+            return
+        }
         saving = true
         Haptics.selection()
         let d = EventFmt.ymd.string(from: date)
-        let t = hasTime ? EventFmt.hm.string(from: time) : nil
-        let clean = title.trimmingCharacters(in: .whitespaces)
-        let n = notes.trimmingCharacters(in: .whitespaces)
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let loc = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let ed = (isMultiDay && endDate > date) ? EventFmt.ymd.string(from: endDate) : nil
         let until = (repeatRule != "none" && hasRepeatUntil) ? EventFmt.ymd.string(from: repeatUntilDate) : nil
         let drv = store.isParent ? driverMemberId : (editing?.driverMemberId ?? nil)
         Task {
             if let editing {
-                await store.updateEvent(editing.id, title: clean, date: d, time: t, notes: n.isEmpty ? nil : n, category: category, kidId: kidId,
-                                         endDate: ed, repeatRule: repeatRule == "none" ? nil : repeatRule, repeatUntil: until, driverMemberId: drv)
+                await store.updateEvent(
+                    editing.id,
+                    title: clean,
+                    date: d,
+                    time: startHHMM,
+                    notes: n.isEmpty ? nil : n,
+                    location: .some(loc.isEmpty ? nil : loc),
+                    category: category,
+                    kidId: kidId,
+                    endDate: ed,
+                    repeatRule: repeatRule == "none" ? nil : repeatRule,
+                    repeatUntil: until,
+                    driverMemberId: drv,
+                    endTime: .some(endHHMM)
+                )
             } else {
-                await store.addEvent(title: clean, date: d, time: t, notes: n.isEmpty ? nil : n, category: category, kidId: kidId,
-                                      endDate: ed, repeatRule: repeatRule == "none" ? nil : repeatRule, repeatUntil: until, driverMemberId: drv)
+                await store.addEvent(
+                    title: clean,
+                    date: d,
+                    time: startHHMM,
+                    notes: n.isEmpty ? nil : n,
+                    location: loc.isEmpty ? nil : loc,
+                    category: category,
+                    kidId: kidId,
+                    endDate: ed,
+                    repeatRule: repeatRule == "none" ? nil : repeatRule,
+                    repeatUntil: until,
+                    driverMemberId: drv,
+                    sourceType: sourceType,
+                    sourceId: sourceId,
+                    endTime: endHHMM
+                )
             }
             dismiss()
         }
     }
 }
 
-/// Read-only detail for a family event (opened by tapping a "📅" chat card).
+/// Detail for a family event (opened from Calendar or by tapping a "📅" chat card).
 struct EventDetailSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -220,10 +333,10 @@ struct EventDetailSheet: View {
     @State private var showDeleteConfirm = false
     @State private var showEditSheet = false
     @State private var reminderEnabled = false
+    @State private var pickupBusy = false
+    @State private var pickupError: String?
+    @State private var sharedConfirmation = false
 
-    // Occurrences of a recurring series share `id`, so prefer the occurrence
-    // that matches the date we were opened from; fall back to any occurrence
-    // of the series (e.g. when opened from a chat card with no specific date).
     private var event: FamilyEvent? {
         let source = store.isParent ? store.familyEvents : store.visibleFamilyEvents
         return source.first { $0.id == eventId && (occurrenceDate == nil || $0.date == occurrenceDate) }
@@ -237,63 +350,102 @@ struct EventDetailSheet: View {
             ZStack {
                 ScreenBackground()
                 if let ev = event {
-                    VStack(alignment: .leading, spacing: Space.lg) {
-                        Text(ev.title).font(Typography.title).foregroundStyle(Palette.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        detailRow("When", Agenda.dayLabel(ev.date) + (ev.time.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? ""))
-                        if let ed = ev.endDate, !ed.isEmpty { detailRow("Through", Agenda.dayLabel(ed)) }
-                        if ev.isRecurring {
-                            let rule = (ev.repeatRule ?? "none").capitalized
-                            let until = ev.repeatUntil.flatMap { $0.isEmpty ? nil : " until \(Agenda.dayLabel($0))" } ?? ""
-                            detailRow("Repeats", rule + until)
-                        }
-                        if let cat = ev.category, !cat.isEmpty { detailRow("Category", cat.capitalized) }
-                        let driver = ev.driverName ?? store.family?.parents?.first(where: { $0.id == ev.driverMemberId })?.name?.components(separatedBy: " ").first
-                        if let driver, !driver.isEmpty {
-                            detailRow("Driving", driver)
-                                .accessibilityLabel("Driving: \(driver)")
-                        }
-                        if let src = ev.sourceLabel, !src.isEmpty { detailRow("Source", src) }
-                        if let notes = ev.notes, !notes.isEmpty {
-                            VStack(alignment: .leading, spacing: Space.xs) {
-                                Text("Notes").font(Typography.caption.weight(.bold)).foregroundStyle(Palette.textSecond)
-                                Text(notes).font(Typography.body).foregroundStyle(Palette.text)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: Space.lg) {
+                            Text(ev.title)
+                                .font(Typography.title)
+                                .foregroundStyle(Palette.sdInk)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            detailRow("When", whenText(for: ev))
+                            if let ed = ev.endDate, !ed.isEmpty { detailRow("Through", Agenda.dayLabel(ed)) }
+                            if let loc = ev.location, !loc.isEmpty { detailRow("Location", loc) }
+                            if let kidName = Agenda.kidName(ev.kidId, kids: store.kids) {
+                                detailRow("For", kidName)
+                            } else {
+                                detailRow("For", "Whole family")
                             }
-                        }
-                        if let time = ev.time, !time.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            VStack(alignment: .leading, spacing: Space.xs) {
-                                Toggle("Reminder", isOn: Binding(
-                                    get: { reminderEnabled },
-                                    set: { setReminder($0, for: ev) }
-                                ))
-                                .frame(minHeight: 44)
-                                Text(ev.isImportedTimetable
-                                     ? "Off by default for timetable lessons. Turn it on for a 10-minute reminder on this device."
-                                     : "Get a local reminder 10 minutes before this event on this device.")
+                            if ev.isRecurring {
+                                let rule = (ev.repeatRule ?? "none").capitalized
+                                let until = ev.repeatUntil.flatMap { $0.isEmpty ? nil : " until \(Agenda.dayLabel($0))" } ?? ""
+                                detailRow("Repeats", rule + until)
+                            }
+                            if let cat = ev.category, !cat.isEmpty { detailRow("Category", cat.capitalized) }
+
+                            let driver = ev.driverName ?? store.family?.parents?.first(where: { $0.id == ev.driverMemberId })?.name?.components(separatedBy: " ").first
+                            if let driver, !driver.isEmpty {
+                                detailRow("Driving", driver)
+                                    .accessibilityLabel("Driving: \(driver)")
+                            }
+                            detailRow("Source", (ev.sourceLabel?.isEmpty == false) ? ev.sourceLabel! : "Family")
+
+                            if let notes = ev.notes, !notes.isEmpty {
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    MicroLabel(text: "Notes")
+                                    Text(notes).font(Typography.body).foregroundStyle(Palette.sdInk)
+                                }
+                            }
+
+                            if store.isParent && !ev.isImportedTimetable && ev.category != "trip" {
+                                pickupControls(for: ev)
+                            }
+
+                            if let pickupError {
+                                Text(pickupError)
                                     .font(Typography.caption)
-                                    .foregroundStyle(Palette.textSecond)
+                                    .foregroundStyle(Palette.sdAmberInk)
+                                    .padding(Space.sm)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Palette.sdAmberSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                             }
-                            .padding(.top, Space.sm)
+
+                            if let time = ev.time, !time.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    Toggle("Reminder", isOn: Binding(
+                                        get: { reminderEnabled },
+                                        set: { setReminder($0, for: ev) }
+                                    ))
+                                    .frame(minHeight: 44)
+                                    Text(ev.isImportedTimetable
+                                         ? "Off by default for timetable lessons. Turn it on for a 10-minute reminder on this device."
+                                         : "Get a local reminder 10 minutes before this event on this device.")
+                                        .font(Typography.caption)
+                                        .foregroundStyle(Palette.sdMuted)
+                                }
+                                .padding(.top, Space.xs)
+                            }
+
+                            if !ev.isImportedTimetable {
+                                Button {
+                                    shareInChat(ev)
+                                } label: {
+                                    Label(sharedConfirmation ? "Shared in Family Chat" : "Share in Family Chat",
+                                          systemImage: sharedConfirmation ? "checkmark.circle.fill" : "bubble.left.and.bubble.right")
+                                        .font(Typography.body.weight(.semibold))
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(Palette.sdViolet)
+                                .accessibilityIdentifier("event.detail.shareChat")
+                            }
+
+                            if ev.canEdit == true && !ev.isImportedTimetable {
+                                Button { showEditSheet = true } label: {
+                                    Text("Edit Event")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                Button(role: .destructive) { showDeleteConfirm = true } label: {
+                                    Text("Delete Event")
+                                        .frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Palette.coral)
+                            }
                         }
-                        Spacer()
-                        // Server-computed: true when this user created the event OR is a
-                        // parent (GET /api/calendar/events `canEdit`). nil (not yet synced
-                        // through a server round-trip) is treated as false — no edit/delete
-                        // shown. Kids get edit+delete on their OWN events via this flag, so
-                        // it's deliberately NOT gated on store.isParent.
-                        if ev.canEdit == true {
-                            Button { showEditSheet = true } label: {
-                                Text("Edit Event").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                            Button(role: .destructive) { showDeleteConfirm = true } label: {
-                                Text("Delete Event").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Palette.coral)
-                        }
+                        .padding(Space.xl)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
                     .sheet(isPresented: $showEditSheet) { AddEventSheet(editing: ev) }
                     .alert("Delete Event", isPresented: $showDeleteConfirm) {
                         Button("Cancel", role: .cancel) {}
@@ -305,8 +457,8 @@ struct EventDetailSheet: View {
                     }
                 } else {
                     VStack(spacing: Space.md) {
-                        Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 34)).foregroundStyle(Palette.textSecond)
-                        Text("This event is no longer available.").font(Typography.body).foregroundStyle(Palette.textSecond)
+                        Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 34)).foregroundStyle(Palette.sdMuted)
+                        Text("This event is no longer available.").font(Typography.body).foregroundStyle(Palette.sdMuted)
                     }
                     .padding(Space.xl)
                 }
@@ -317,6 +469,73 @@ struct EventDetailSheet: View {
         }
         .onAppear { syncReminderState() }
         .onChange(of: eventKey) { _, _ in syncReminderState() }
+    }
+
+    @ViewBuilder
+    private func pickupControls(for ev: FamilyEvent) -> some View {
+        let isMine = ev.driverMemberId != nil && ev.driverMemberId == store.me?.id
+        if ev.driverMemberId == nil {
+            Button {
+                runPickup(eventId: ev.id, action: "claim")
+            } label: {
+                Label(pickupBusy ? "Claiming pickup…" : "I'll pick up", systemImage: "car.fill")
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdOnViolet)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Palette.sdViolet, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(pickupBusy)
+            .accessibilityIdentifier("event.detail.claimPickup")
+        } else if isMine {
+            Button {
+                runPickup(eventId: ev.id, action: "release")
+            } label: {
+                Label(pickupBusy ? "Releasing…" : "Release pickup", systemImage: "car.fill")
+                    .font(Typography.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .tint(Palette.sdPlanInk)
+            .disabled(pickupBusy)
+            .accessibilityIdentifier("event.detail.releasePickup")
+        }
+    }
+
+    private func runPickup(eventId: String, action: String) {
+        pickupBusy = true
+        pickupError = nil
+        Task {
+            let err = await store.claimPickup(eventId: eventId, action: action)
+            pickupBusy = false
+            if let err {
+                pickupError = err
+            } else if action == "claim" {
+                Haptics.notify(.success)
+            } else {
+                Haptics.selection()
+            }
+        }
+    }
+
+    private func shareInChat(_ ev: FamilyEvent) {
+        let text = "📅 \(ev.title) — \(whenText(for: ev))"
+        let card: [String: Any] = ["type": "event", "id": ev.id, "title": ev.title]
+        store.enqueueChatMessage(text: text, card: card, roomId: familyRoomId)
+        Haptics.notify(.success)
+        sharedConfirmation = true
+        store.pendingChatRoomId = familyRoomId
+        store.pendingTab = .chat
+        dismiss()
+    }
+
+    private func whenText(for ev: FamilyEvent) -> String {
+        let day = Agenda.dayLabel(ev.date)
+        guard let t = ev.time, !t.isEmpty else { return day }
+        if let end = ev.endTime, !end.isEmpty {
+            return "\(day) · \(t)–\(end)"
+        }
+        return "\(day) · \(t)"
     }
 
     private func syncReminderState() {
@@ -335,16 +554,14 @@ struct EventDetailSheet: View {
         }
     }
 
-    // Cosmetic only (Horizon mono micro-label for the row caption) — kept minimal
-    // since another session is concurrently touching this sheet's structure.
     private func detailRow(_ label: String, _ value: String) -> some View {
         HStack {
             MicroLabel(text: label)
             Spacer()
-            Text(value).font(Typography.body).foregroundStyle(Palette.text)
+            Text(value).font(Typography.body).foregroundStyle(Palette.sdInk)
         }
         .padding(.vertical, Space.sm)
-        .overlay(Divider().overlay(Palette.border), alignment: .bottom)
+        .overlay(Divider().overlay(Palette.sdRule), alignment: .bottom)
     }
 }
 

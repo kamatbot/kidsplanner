@@ -1,27 +1,28 @@
 import SwiftUI
 
-/// Calendar tab. Portrait iPad offers the full Month grid or timed Week view;
-/// landscape uses the timed Week view directly so events stay legible at their
-/// actual times. iPhone portrait offers the soft-layout compact Month (day
-/// cells plus the selected day) or a seven-day agenda list for Week.
+/// Calendar tab. Supports Month, Week, and Day views across iPhone and iPad,
+/// preserving selected day and member/homework/timetable filters across mode switches.
 struct CalendarScreen: View {
     @Environment(AppStore.self) private var store
     @Environment(\.horizontalSizeClass) private var hSize
     @State private var showAddEvent = false
     @State private var addEventDate = Date()
     @State private var addEventTime: String?
+    @State private var chatDraft: ChatEventDraft?
     @State private var mode: CalendarMode = .month
-    @State private var audience: CalendarAudience = .parents
-    /// iPhone-portrait Month's selected day; Today's week strip sets it through
-    /// `AppStore.pendingCalendarDayKey`.
+    @State private var selectedKidID: String? = nil
+    @State private var showHomework = true
+    @State private var isTimetable = false
+    /// Selected day preserved across Day / Week / Month switches.
     @State private var selectedDayKey = Agenda.todayKey()
-    /// The same week-strip day for the iPad and landscape grids, which move to
-    /// it once and clear it.
+    /// Focus day handed to the Week and Month grids when jumping from Today, School, or another mode.
     @State private var gridFocusDayKey: String?
 
     private var displayData: CalendarDisplayData {
         CalendarDisplayData.resolve(
-            audience: audience,
+            kidFilter: selectedKidID,
+            isTimetable: isTimetable,
+            showHomework: showHomework,
             isParent: store.isParent,
             events: store.events,
             familyEvents: store.familyEvents,
@@ -29,7 +30,6 @@ struct CalendarScreen: View {
             kidScope: store.kidScope
         )
     }
-    private var isTimetable: Bool { store.isParent && audience == .timetable }
 
     var body: some View {
         GeometryReader { proxy in
@@ -38,49 +38,50 @@ struct CalendarScreen: View {
             let useGrid = hSize == .regular || isLandscape
 
             VStack(spacing: 0) {
-                // iPhone portrait scrolls the audience chips and the Week | Month
-                // pill with its content (`compactAccessory`); grids keep them fixed.
-                // The grids keep one slim toolbar: audience chips on the left and
-                // the Next 7 days homework pill in the otherwise empty right side,
-                // so the week grid starts high enough to show the morning.
                 if useGrid {
                     let showsWorkload = hSize == .regular
                     if isLandscape {
-                        // Landscape: one row. Chips on the left, the homework
-                        // pill in the otherwise empty right side.
-                        if store.isParent || showsWorkload {
-                            HStack(alignment: .center, spacing: Space.md) {
-                                if store.isParent {
-                                    CalendarAudienceBar(selection: $audience, kids: store.kids, compact: true)
-                                } else {
-                                    Spacer(minLength: 0)
-                                }
-                                if showsWorkload {
-                                    HomeworkWorkloadPill(homework: displayData.homework)
-                                        .fixedSize()
-                                }
+                        HStack(alignment: .center, spacing: Space.md) {
+                            CalendarAudienceBar(
+                                selectedKidID: $selectedKidID,
+                                showHomework: $showHomework,
+                                isTimetable: $isTimetable,
+                                kids: store.kids,
+                                isParent: store.isParent,
+                                compact: true
+                            )
+                            if showsWorkload && !isTimetable {
+                                HomeworkWorkloadPill(homework: displayData.homework)
+                                    .fixedSize()
                             }
-                            .padding(.horizontal, Space.md)
-                            .padding(.top, Space.xs)
-                            .padding(.bottom, Space.xs)
+                            if displayedMode == .day || mode == .day {
+                                modePill
+                                    .frame(width: 220)
+                            }
                         }
+                        .padding(.horizontal, Space.md)
+                        .padding(.top, Space.xs)
+                        .padding(.bottom, Space.xs)
                     } else {
-                        // Portrait: chips get the full width (an 11-inch iPad
-                        // clipped Timetable), then the homework pill and the
-                        // Week | Month switch share the second row.
-                        if store.isParent {
-                            CalendarAudienceBar(selection: $audience, kids: store.kids, compact: true)
-                                .padding(.horizontal, Space.lg)
-                                .padding(.top, Space.sm)
-                        }
+                        CalendarAudienceBar(
+                            selectedKidID: $selectedKidID,
+                            showHomework: $showHomework,
+                            isTimetable: $isTimetable,
+                            kids: store.kids,
+                            isParent: store.isParent,
+                            compact: true
+                        )
+                        .padding(.horizontal, Space.lg)
+                        .padding(.top, Space.sm)
+
                         HStack(spacing: Space.md) {
-                            if showsWorkload {
+                            if showsWorkload && !isTimetable {
                                 HomeworkWorkloadPill(homework: displayData.homework)
                                     .fixedSize()
                             }
                             Spacer(minLength: Space.sm)
                             modePill
-                                .frame(width: 220)
+                                .frame(width: 240)
                         }
                         .padding(.horizontal, Space.lg)
                         .padding(.top, Space.sm)
@@ -109,7 +110,7 @@ struct CalendarScreen: View {
                     .padding(Space.lg)
                     .background(Palette.panel)
                 }
-                if store.homeworkError != nil {
+                if store.homeworkError != nil && !isTimetable {
                     HomeworkSyncErrorNotice(isRetrying: store.isLoadingHomework) {
                         Task { await store.loadCalendarAndHomework(force: true) }
                     }
@@ -120,6 +121,32 @@ struct CalendarScreen: View {
                     if store.events.isEmpty && store.familyEvents.isEmpty && store.homework.isEmpty
                         && (store.isLoadingCalendar || store.calendarError != nil) {
                         Spacer()
+                    } else if displayedMode == .day {
+                        VStack(spacing: 0) {
+                            if !useGrid {
+                                compactAccessory
+                                    .padding(.horizontal, Space.lg)
+                                    .padding(.top, Space.sm)
+                            }
+                            DayCalendarView(
+                                events: displayData.events,
+                                familyEvents: displayData.familyEvents,
+                                homework: displayData.homework,
+                                selectedDayKey: $selectedDayKey,
+                                showKidLabels: isTimetable || selectedKidID == nil,
+                                isTimetable: isTimetable,
+                                onAdd: isTimetable ? nil : presentAddEvent(date:time:),
+                                onScheduleStudyTime: isTimetable ? nil : { hw in
+                                    chatDraft = ChatEventDraft(
+                                        title: "Study: \(hw.title)",
+                                        date: Agenda.todayKey(),
+                                        time: "16:00",
+                                        kidId: hw.kidId,
+                                        notes: hw.subject
+                                    )
+                                }
+                            )
+                        }
                     } else if useGrid && displayedMode == .month {
                         MonthCalendarView(
                             events: displayData.events,
@@ -128,7 +155,12 @@ struct CalendarScreen: View {
                             showKidLabels: isTimetable,
                             compactLandscape: isLandscape,
                             onAdd: isTimetable ? nil : { presentAddEvent(date: Date()) },
-                            focusDayKey: $gridFocusDayKey
+                            focusDayKey: $gridFocusDayKey,
+                            selectedDayKey: $selectedDayKey,
+                            onOpenDay: { dayKey in
+                                selectedDayKey = dayKey
+                                mode = .day
+                            }
                         )
                     } else if useGrid && displayedMode == .week {
                         WeekCalendarView(
@@ -138,7 +170,11 @@ struct CalendarScreen: View {
                             showKidLabels: isTimetable,
                             compactLandscape: isLandscape,
                             onAdd: isTimetable ? nil : presentAddEvent(date:time:),
-                            focusDayKey: $gridFocusDayKey
+                            focusDayKey: $gridFocusDayKey,
+                            onOpenDay: { dayKey in
+                                selectedDayKey = dayKey
+                                mode = .day
+                            }
                         )
                     } else if displayedMode == .month {
                         CompactMonthCalendar(
@@ -148,6 +184,10 @@ struct CalendarScreen: View {
                             showKidLabels: isTimetable,
                             selectedDayKey: $selectedDayKey,
                             onAdd: isTimetable ? nil : { presentAddEvent(date: $0) },
+                            onOpenDay: { dayKey in
+                                selectedDayKey = dayKey
+                                mode = .day
+                            },
                             accessory: compactAccessory
                         )
                     } else {
@@ -160,7 +200,7 @@ struct CalendarScreen: View {
                             emptyTitle: isTimetable ? "No timetable lessons" : "Nothing on the calendar yet",
                             emptyDetail: isTimetable
                                 ? "Imported lessons for your children will appear here after their school timetables sync."
-                                : "School events and homework show up here. Subscribe to your school's calendar and add homework from Settings, then pull to refresh.",
+                                : "School events and homework show up here. Subscribe to your school's calendar and add homework from School, then pull to refresh.",
                             onAdd: isTimetable ? nil : { presentAddEvent(date: Date()) },
                             days: 7,
                             accessory: compactAccessory
@@ -172,38 +212,70 @@ struct CalendarScreen: View {
         .background(ScreenBackground(glow: true))
         .sheet(isPresented: $showAddEvent) {
             if store.isParent {
-                AddEventSheet(initialDate: addEventDate, initialTime: addEventTime)
+                AddEventSheet(initialDate: addEventDate, initialTime: addEventTime, initialKidId: selectedKidID)
             } else {
                 // Kids add their own events and reminders, or several plans at
                 // once by voice; reminders buzz on their watch.
                 KidAddPlansSheet(initialMode: .event, initialDate: addEventDate, initialTime: addEventTime)
             }
         }
-        .onChange(of: store.kids.map(\.id)) { _, kidIDs in
-            guard case let .kid(id) = audience, !kidIDs.contains(id) else { return }
-            audience = .parents
+        .sheet(item: $chatDraft) { draft in
+            if store.isParent {
+                AddEventSheet(draft: draft)
+            } else {
+                let parsedDate = draft.date.flatMap { EventFmt.ymd.date(from: $0) } ?? Date()
+                KidAddPlansSheet(initialMode: .event, initialDate: parsedDate, initialTime: draft.time)
+            }
         }
-        .onAppear { consumePendingDay() }
-        .onChange(of: store.pendingCalendarDayKey) { _, _ in consumePendingDay() }
+        .onChange(of: store.kids.map(\.id)) { _, kidIDs in
+            if let selectedKidID, !kidIDs.contains(selectedKidID) {
+                self.selectedKidID = nil
+            }
+        }
+        .onChange(of: mode) { _, _ in
+            gridFocusDayKey = selectedDayKey
+        }
+        .onAppear { consumePendingRoutes() }
+        .onChange(of: store.pendingCalendarDayKey) { _, _ in consumePendingRoutes() }
+        .onChange(of: store.pendingCalendarMode) { _, _ in consumePendingRoutes() }
+        .onChange(of: store.pendingTimetableKidId) { _, _ in consumePendingRoutes() }
+        .onChange(of: store.pendingEventDraftFromChat) { _, _ in consumePendingRoutes() }
     }
 
-    /// Today's week strip handed over a day. iPhone portrait shows it in the
-    /// compact Month; a regular-width Calendar keeps the chosen Week or Month
-    /// and its grid moves to the day.
-    private func consumePendingDay() {
-        guard let key = store.pendingCalendarDayKey else { return }
-        store.pendingCalendarDayKey = nil
-        selectedDayKey = key
-        gridFocusDayKey = key
-        if hSize != .regular { mode = .month }
+    private func consumePendingRoutes() {
+        if let dayKey = store.pendingCalendarDayKey {
+            store.pendingCalendarDayKey = nil
+            selectedDayKey = dayKey
+            gridFocusDayKey = dayKey
+        }
+        if let pendingMode = store.pendingCalendarMode {
+            store.pendingCalendarMode = nil
+            mode = pendingMode
+        }
+        if let timetableKid = store.pendingTimetableKidId {
+            store.pendingTimetableKidId = nil
+            isTimetable = true
+            selectedKidID = timetableKid == "all" ? nil : timetableKid
+            mode = .week
+            gridFocusDayKey = selectedDayKey
+        }
+        if let draft = store.pendingEventDraftFromChat {
+            store.pendingEventDraftFromChat = nil
+            chatDraft = draft
+        }
     }
 
     private var compactAccessory: AnyView {
         AnyView(
-            VStack(alignment: .leading, spacing: Space.md) {
-                if store.isParent {
-                    CalendarAudienceBar(selection: $audience, kids: store.kids, compact: true)
-                }
+            VStack(alignment: .leading, spacing: Space.sm) {
+                CalendarAudienceBar(
+                    selectedKidID: $selectedKidID,
+                    showHomework: $showHomework,
+                    isTimetable: $isTimetable,
+                    kids: store.kids,
+                    isParent: store.isParent,
+                    compact: true
+                )
                 modePill
             }
         )
@@ -272,6 +344,51 @@ struct CalendarDisplayData {
             )
         }
     }
+
+    static func resolve(
+        kidFilter: String?,
+        isTimetable: Bool,
+        showHomework: Bool,
+        isParent: Bool,
+        events: [CalendarEvent],
+        familyEvents: [FamilyEvent],
+        homework: [HomeworkItem],
+        kidScope: String?
+    ) -> CalendarDisplayData {
+        if !isParent {
+            guard let kidScope else {
+                return CalendarDisplayData(events: [], familyEvents: [], homework: [])
+            }
+            if isTimetable {
+                return CalendarDisplayData(
+                    events: events.filter { $0.isImportedTimetable && $0.kidId == kidScope },
+                    familyEvents: familyEvents.filter { $0.isImportedTimetable && $0.kidId == kidScope },
+                    homework: []
+                )
+            }
+            return CalendarDisplayData(
+                events: events.filter { !$0.isImportedTimetable && ($0.kidId == nil || $0.kidId == kidScope) },
+                familyEvents: familyEvents.filter { !$0.isImportedTimetable && ($0.kidId == nil || $0.kidId == kidScope) },
+                homework: showHomework ? homework : []
+            )
+        }
+
+        if isTimetable {
+            return CalendarDisplayData(
+                events: events.filter { $0.isImportedTimetable && (kidFilter == nil || $0.kidId == kidFilter) },
+                familyEvents: familyEvents.filter { $0.isImportedTimetable && (kidFilter == nil || $0.kidId == kidFilter) },
+                homework: []
+            )
+        }
+
+        return CalendarDisplayData(
+            events: events.filter { !$0.isImportedTimetable && (kidFilter == nil || $0.kidId == nil || $0.kidId == kidFilter) },
+            familyEvents: familyEvents.filter { !$0.isImportedTimetable && (kidFilter == nil || $0.kidId == nil || $0.kidId == kidFilter) },
+            homework: showHomework
+                ? homework.filter { kidFilter == nil || $0.kidId == nil || $0.kidId == kidFilter }
+                : []
+        )
+    }
 }
 
 // MARK: - Next 7 days workload
@@ -300,8 +417,6 @@ struct HomeworkWorkloadRanking {
     let basis: Basis
 }
 
-/// Pure workload bucketing: only open assignments inside the next seven local
-/// calendar days are included. Empty days are omitted from the visual strip.
 enum HomeworkWorkload {
     static func buckets(
         from homework: [HomeworkItem],
@@ -386,10 +501,6 @@ private struct HomeworkSyncErrorNotice: View {
     }
 }
 
-/// iPad Calendar's "Next 7 days" homework summary as one pill in the toolbar.
-/// It used to be a full-width card above the week grid, which pushed the
-/// grid's morning hours off screen. The pill keeps the headline (open count
-/// and the heaviest day) visible; tapping it shows every day and assignment.
 private struct HomeworkWorkloadPill: View {
     let homework: [HomeworkItem]
     @State private var showsDetail = false
@@ -407,28 +518,28 @@ private struct HomeworkWorkloadPill: View {
             HStack(spacing: Space.sm) {
                 Image(systemName: "book.closed.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.frYouInk)
+                    .foregroundStyle(Palette.sdAmberInk)
                     .accessibilityHidden(true)
                 Text(buckets.isEmpty ? "No homework due this week" : "\(assignmentCount) due in 7 days")
                     .font(Typography.body.weight(.semibold))
-                    .foregroundStyle(Palette.frInk)
+                    .foregroundStyle(Palette.sdInk)
                     .lineLimit(1)
                 if let heaviest {
-                    Text("·").foregroundStyle(Palette.frInk2).accessibilityHidden(true)
+                    Text("·").foregroundStyle(Palette.sdMuted).accessibilityHidden(true)
                     Label(Self.shortDay(heaviest), systemImage: "exclamationmark.circle.fill")
                         .font(Typography.caption.weight(.semibold))
-                        .foregroundStyle(Palette.warn)
+                        .foregroundStyle(Palette.sdAmberInk)
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Palette.frInk2)
+                    .foregroundStyle(Palette.sdMuted)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, Space.lg)
             .frame(minHeight: 44)
-            .background(Palette.frCard, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.frRule, lineWidth: 1))
+            .background(Palette.sdCard, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.sdRule, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -468,8 +579,6 @@ enum HomeworkWorkloadSummary {
     }
 }
 
-/// The pill's popover: the summary sentence, then each day with its
-/// assignments, effort and heavy-day flag.
 private struct HomeworkWorkloadOverview: View {
     let buckets: [HomeworkWorkloadBucket]
     let assignmentCount: Int
@@ -563,35 +672,63 @@ private struct HomeworkWorkloadRow: View {
 }
 
 private struct CalendarAudienceBar: View {
-    @Binding var selection: CalendarAudience
+    @Binding var selectedKidID: String?
+    @Binding var showHomework: Bool
+    @Binding var isTimetable: Bool
     let kids: [Kid]
+    let isParent: Bool
     var compact = false
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Space.sm) {
-                audienceButton(.parents, label: "Parents")
-                ForEach(kids) { kid in
-                    audienceButton(.kid(kid.id), label: kid.name, color: kid.profileColor, kid: kid)
+                if isParent {
+                    memberButton(kidID: nil, label: "Everyone", color: Palette.sdViolet, kid: nil)
+                    ForEach(kids) { kid in
+                        memberButton(kidID: kid.id, label: kid.name, color: kid.profileColor, kid: kid)
+                    }
                 }
-                audienceButton(.timetable, label: "Timetable", color: Palette.accent)
+                if !isTimetable {
+                    toggleButton(
+                        title: "Homework",
+                        systemImage: "book.closed.fill",
+                        isOn: showHomework,
+                        activeColor: Palette.sdAmber,
+                        activeInk: Palette.sdAmberInk,
+                        activeSoft: Palette.sdAmberSoft,
+                        identifier: "calendar.filter.homework"
+                    ) {
+                        showHomework.toggle()
+                    }
+                }
+                toggleButton(
+                    title: "Timetable",
+                    systemImage: "clock.fill",
+                    isOn: isTimetable,
+                    activeColor: Palette.sdViolet,
+                    activeInk: Palette.sdAction,
+                    activeSoft: Palette.sdWash,
+                    identifier: "calendar.filter.timetable"
+                ) {
+                    isTimetable.toggle()
+                }
             }
             .padding(.horizontal, compact ? 0 : Space.lg)
             .padding(.vertical, compact ? 0 : Space.sm)
         }
-        .accessibilityLabel("Calendar audience")
+        .accessibilityLabel("Calendar filters")
     }
 
-    private func audienceButton(_ value: CalendarAudience, label: String, color: Color? = nil, kid: Kid? = nil) -> some View {
-        let selected = selection == value
+    private func memberButton(kidID: String?, label: String, color: Color, kid: Kid?) -> some View {
+        let selected = selectedKidID == kidID
         return Button {
             Haptics.selection()
-            selection = value
+            selectedKidID = kidID
         } label: {
             HStack(spacing: Space.sm) {
                 if let kid {
                     KidProfileAvatar(kid: kid, size: 24)
-                } else if let color {
+                } else {
                     Circle()
                         .fill(color)
                         .frame(width: 9, height: 9)
@@ -601,34 +738,68 @@ private struct CalendarAudienceBar: View {
                     .font(Typography.body.weight(.semibold))
                     .lineLimit(1)
             }
-            .foregroundStyle(selected ? Palette.frYouInk : Palette.frInk2)
+            .foregroundStyle(selected ? Palette.sdInk : Palette.sdMuted)
             .padding(.horizontal, Space.lg)
             .frame(minHeight: 44)
-            .background(selected ? Palette.frYouSoft : Palette.frCard, in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Palette.frYou : Palette.frRule, lineWidth: selected ? 1.5 : 1))
+            .background(selected ? color.opacity(0.16) : Palette.sdCard, in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? color : Palette.sdRule, lineWidth: selected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Show \(label) calendar")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+
+    private func toggleButton(
+        title: String,
+        systemImage: String,
+        isOn: Bool,
+        activeColor: Color,
+        activeInk: Color,
+        activeSoft: Color,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(Typography.caption.weight(.semibold))
+                .foregroundStyle(isOn ? activeInk : Palette.sdMuted)
+                .padding(.horizontal, Space.md)
+                .frame(minHeight: 44)
+                .background(isOn ? activeSoft : Palette.sdCard, in: Capsule())
+                .overlay(Capsule().strokeBorder(isOn ? activeColor : Palette.sdRule, lineWidth: isOn ? 1.5 : 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
 }
 
 enum CalendarMode: String, CaseIterable, Identifiable {
-    case week, month
+    case day, week, month
     var id: String { rawValue }
-    var label: String { self == .week ? "Week" : "Month" }
+    var label: String {
+        switch self {
+        case .day: return "Day"
+        case .week: return "Week"
+        case .month: return "Month"
+        }
+    }
 
     static func isLandscape(width: CGFloat, height: CGFloat) -> Bool {
         width > height
     }
 
     func resolved(isLandscape: Bool) -> CalendarMode {
-        isLandscape ? .week : self
+        if self == .day { return .day }
+        return isLandscape ? .week : self
     }
 }
 
 /// Agenda list — upcoming events + homework grouped by day. Used as the
-/// iPhone-portrait fallback where a seven-column time grid would be cramped.
+/// iPhone-portrait fallback for Week when a seven-column time grid would be cramped.
 private struct CalendarAgendaList: View {
     @Environment(AppStore.self) private var store
     let events: [CalendarEvent]
@@ -637,10 +808,9 @@ private struct CalendarAgendaList: View {
     var showKidLabels = false
     var includeCurrentWeek = false
     var emptyTitle = "Nothing on the calendar yet"
-    var emptyDetail = "School events and homework show up here. Subscribe to your school's calendar and add homework from Settings, then pull to refresh."
+    var emptyDetail = "School events and homework show up here. Subscribe to your school's calendar and add homework from School, then pull to refresh."
     var onAdd: (() -> Void)?
     var days: Int = 45
-    /// iPhone portrait: the audience chips and Week | Month pill.
     var accessory: AnyView? = nil
     @State private var eventDetailRef: CalEventRef?
 
@@ -657,7 +827,6 @@ private struct CalendarAgendaList: View {
     private var monthLabel: String { Date().formatted(.dateTime.month(.wide).year()) }
 
     var body: some View {
-        // CalendarScreen draws the glow behind every layout.
         SurfaceScaffold(title: "Calendar", subtitle: monthLabel, showsBackground: false, trailing: {
             if let onAdd {
                 CircleIconButton(systemImage: "plus", label: "New event", action: onAdd)
@@ -714,8 +883,6 @@ private struct CalendarAgendaList: View {
     }
 }
 
-/// Wrapper so a (series id, occurrence date) pair can drive `.sheet(item:)` —
-/// occurrences of a recurring event share `id`, so the id alone isn't unique.
 private struct CalEventRef: Identifiable {
     let id: String
     let eventId: String

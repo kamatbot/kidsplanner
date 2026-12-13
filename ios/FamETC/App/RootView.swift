@@ -3,29 +3,10 @@ import SwiftUI
 // A single native tab hierarchy adapts to phone, tablet, and resizable displays.
 // Do not branch the screen tree by device idiom: doing so recreates local drafts,
 // navigation stacks, and web views when the available space changes.
-// Chat stays a destination; Planning retains both Trips and Meals while switching.
-enum PlanningDestination: String, CaseIterable, Identifiable {
-    case trips, meals
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .trips: return "Trips"
-        case .meals: return "Meals"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .trips: return "airplane"
-        case .meals: return "fork.knife"
-        }
-    }
-}
-
+// Primary 5 destinations in exact School Day order:
+// Today · Calendar · Homework · School (My school for kids) · Chat.
 enum Tab: String, CaseIterable, Identifiable {
-    case today, calendar, homework, chat, planning
+    case today, calendar, homework, school, chat
     var id: String { rawValue }
 
     var label: String {
@@ -33,26 +14,24 @@ enum Tab: String, CaseIterable, Identifiable {
         case .today: return "Today"
         case .calendar: return "Calendar"
         case .homework: return "Homework"
+        case .school: return "School"
         case .chat: return "Chat"
-        case .planning: return "Planning"
         }
     }
+
+    func displayLabel(isParent: Bool) -> String {
+        if self == .school && !isParent { return "My school" }
+        return label
+    }
+
     var icon: String {
         switch self {
         case .today: return "sun.max.fill"
         case .calendar: return "calendar"
         case .homework: return "book.closed.fill"
+        case .school: return "graduationcap.fill"
         case .chat: return "bubble.left.and.bubble.right.fill"
-        case .planning: return PlanningDestination.trips.icon
         }
-    }
-
-    func displayLabel(for planningDestination: PlanningDestination) -> String {
-        self == .planning ? planningDestination.label : label
-    }
-
-    func displayIcon(for planningDestination: PlanningDestination) -> String {
-        self == .planning ? planningDestination.icon : icon
     }
 }
 
@@ -74,11 +53,12 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @AppStorage("fam_onboarded") private var onboarded = false
     @State private var selection: Tab = .today
-    @State private var planningSelection: PlanningDestination = .trips
     @State private var assistanceChild: AssistanceChildRoute?
     @State private var pendingAssistanceURL: URL?
     @State private var signingOut = false
     @State private var showHermesGoals = false
+    @State private var showHermesMeals = false
+    @State private var showHermesTrips = false
     @State private var showFamilyAccount = false
     private struct AssistanceChildRoute: Identifiable { let id: String }
 
@@ -97,6 +77,7 @@ struct RootView: View {
         if let day = FamilyCalendarRoute.dayKey(from: url) {
             guard !store.needsAuth else { return }
             store.pendingCalendarDayKey = day ?? Agenda.todayKey()
+            store.pendingCalendarMode = .day
             selection = .calendar
             return
         }
@@ -117,14 +98,13 @@ struct RootView: View {
         assistanceChild = AssistanceChildRoute(id: id)
     }
 
-
     var body: some View {
         Group {
             if signingOut { ProgressView("Signing out…").frame(maxWidth: .infinity, maxHeight: .infinity) }
             else { adaptiveLayout }
         }
         .environment(\.famSignOut, { signOut() })
-        .tint(Palette.frYou)
+        .tint(Palette.sdViolet)
         .preferredColorScheme(store.colorScheme)
         .onOpenURL { openAssistanceRoute($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
@@ -144,8 +124,13 @@ struct RootView: View {
         }
         // Parents: kids waiting to be let in appear as a banner above everything.
         .safeAreaInset(edge: .top, spacing: 0) {
-            KidApprovalBanner()
-                .animation(Motion.snappy, value: store.kidRequests.map(\.id))
+            VStack(spacing: 0) {
+                KidApprovalBanner()
+                    .animation(Motion.snappy, value: store.kidRequests.map(\.id))
+                if store.family == nil && store.syncError != nil && !store.needsAuth && !signingOut {
+                    initialLoadRecoveryBar
+                }
+            }
         }
         .task {
             await store.load()
@@ -184,8 +169,7 @@ struct RootView: View {
             guard let tripId = note.userInfo?["tripId"] as? String else { return }
             routeFromLiveChatNotification(fallbackRoomId: "trip:\(tripId)")
         }
-        // meal_prep push (docs/HERMES-THREADS-CONTRACT.md §4): no Planning→Meals
-        // deep link exists yet, so this lands on Today.
+        // meal_prep push (docs/HERMES-THREADS-CONTRACT.md §4)
         .onReceive(NotificationCenter.default.publisher(for: .famDeepLinkToToday)) { _ in
             selection = .today
         }
@@ -198,11 +182,45 @@ struct RootView: View {
             switch target {
             case .today: selection = .today
             case .homework: selection = .homework
-            case .meals: planningSelection = .meals; selection = .planning
+            case .meals: showHermesMeals = true
             case .goals: showHermesGoals = true
             }
         }
+        .onChange(of: store.pendingTab) { _, target in
+            guard let target else { return }
+            store.pendingTab = nil
+            selection = target
+        }
+        .onChange(of: store.pendingEventDraftFromChat) { _, draft in
+            if draft != nil { selection = .calendar }
+        }
+        .onChange(of: store.pendingTimetableKidId) { _, kidId in
+            if kidId != nil { selection = .calendar }
+        }
+        .onChange(of: store.pendingCalendarDayKey) { _, key in
+            if key != nil { selection = .calendar }
+        }
         .sheet(isPresented: $showHermesGoals) { RingsWebSheet(title: "Goals", path: "/?tab=goals") }
+        .sheet(isPresented: $showHermesMeals) {
+            NavigationStack {
+                MealsScreen()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showHermesMeals = false } }
+                    }
+            }
+            .tint(Palette.sdViolet)
+        }
+        .sheet(isPresented: $showHermesTrips) {
+            NavigationStack {
+                TripsScreen()
+                    .navigationTitle("Trips")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showHermesTrips = false } }
+                    }
+            }
+            .tint(Palette.sdViolet)
+        }
         .overlay { if store.needsAuth && !signingOut { ReauthOverlay() } }
         .onAppear {
             #if DEBUG
@@ -210,13 +228,43 @@ struct RootView: View {
             case "chat": selection = .chat
             case "calendar": selection = .calendar
             case "homework": selection = .homework
-            case "trips": planningSelection = .trips; selection = .planning
-            case "meals": planningSelection = .meals; selection = .planning
+            case "school": selection = .school
+            case "trips": showHermesTrips = true
+            case "meals": showHermesMeals = true
             default: break   // today starts on the today tab
             }
             #endif
             consumePendingChatRoute()
         }
+    }
+
+    private var initialLoadRecoveryBar: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "wifi.exclamationmark")
+                .foregroundStyle(Palette.sdAmberInk)
+                .accessibilityHidden(true)
+            Text("Couldn't load your family yet.")
+                .font(Typography.caption.weight(.medium))
+                .foregroundStyle(Palette.sdInk)
+                .lineLimit(2)
+            Spacer(minLength: Space.xs)
+            Button("Retry") {
+                Task { await store.refresh() }
+            }
+            .font(Typography.caption.weight(.semibold))
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("recovery.retry")
+            Button("Sign out", role: .destructive) {
+                signOut()
+            }
+            .font(Typography.caption.weight(.semibold))
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("recovery.signOut")
+        }
+        .padding(.horizontal, Space.lg)
+        .padding(.vertical, Space.xs)
+        .background(Palette.sdAmberSoft)
+        .overlay(Divider().overlay(Palette.sdRule), alignment: .bottom)
     }
 
     private func routeToChat(roomId: String) {
@@ -234,40 +282,43 @@ struct RootView: View {
         routeToChat(roomId: roomId)
     }
 
-    // MARK: iPhone — floating pill tab bar (5 entries)
-
     /// One structural identity across window sizes and display transitions.
     /// System bars own safe areas and can adapt to Duo's vertical presentation.
     private var adaptiveLayout: some View {
         TabView(selection: $selection) {
             TodayScreen(onOpenHomework: { selection = .homework }, onOpenMeals: {
-                planningSelection = .meals
-                selection = .planning
+                showHermesMeals = true
             }, onOpenCalendar: { day in
                 store.pendingCalendarDayKey = day
+                store.pendingCalendarMode = .day
                 selection = .calendar
             })
                 .accessibilityIdentifier("screen-today")
-                .tabItem { Label("Today", systemImage: Tab.today.icon) }
+                .tabItem { Label(Tab.today.label, systemImage: Tab.today.icon) }
                 .tag(Tab.today)
             CalendarScreen()
                 .accessibilityIdentifier("screen-calendar")
-                .tabItem { Label("Calendar", systemImage: Tab.calendar.icon) }.tag(Tab.calendar)
+                .tabItem { Label(Tab.calendar.label, systemImage: Tab.calendar.icon) }
+                .tag(Tab.calendar)
             HomeworkScreen()
                 .accessibilityIdentifier("screen-homework")
-                .tabItem { Label("Homework", systemImage: Tab.homework.icon) }.tag(Tab.homework)
+                .tabItem { Label(Tab.homework.label, systemImage: Tab.homework.icon) }
+                .tag(Tab.homework)
+            SchoolScreen()
+                .accessibilityIdentifier("screen-school")
+                .tabItem { Label(Tab.school.displayLabel(isParent: store.isParent), systemImage: Tab.school.icon) }
+                .tag(Tab.school)
             ChatTabHost()
                 .accessibilityIdentifier("screen-chat")
                 .badge(store.unreadChatCount)
-                .tabItem { Label("Chat", systemImage: Tab.chat.icon) }.tag(Tab.chat)
-            planningDestinationScreen
-                .accessibilityIdentifier("screen-planning")
-                .tabItem { Label("Planning", systemImage: Tab.planning.icon) }.tag(Tab.planning)
+                .tabItem { Label(Tab.chat.label, systemImage: Tab.chat.icon) }
+                .tag(Tab.chat)
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSidebarFooter {
-            // Parents manage the account (sign out + delete) inside Family & account; kids only sign out.
-            if store.isParent {
+            // Parents manage the account (sign out + delete) inside Family & account;
+            // kids and unresolved sessions still get a direct Sign out button.
+            if store.me != nil && store.isParent {
                 Button("Family & account", systemImage: "person.2") { showFamilyAccount = true }
                     .accessibilityIdentifier("sidebar.familyAccount")
             } else {
@@ -279,34 +330,6 @@ struct RootView: View {
         .onChange(of: store.me?.id) { _, _ in showFamilyAccount = false }
         .onChange(of: store.needsAuth) { _, needsAuth in if needsAuth { showFamilyAccount = false } }
         .onChange(of: selection) { _, _ in Haptics.selection() }
-    }
-
-    private var planningDestinationScreen: some View {
-        // Keep both destinations mounted. In particular this preserves the
-        // WKWebView's scroll/form state when switching Trips <-> Meals and
-        // avoids treating every rail tap as a departure from Trips.
-        ZStack {
-            TripsScreen()
-                .opacity(planningSelection == .trips ? 1 : 0)
-                .allowsHitTesting(planningSelection == .trips)
-                .accessibilityHidden(planningSelection != .trips)
-            MealsScreen()
-                .opacity(planningSelection == .meals ? 1 : 0)
-                .allowsHitTesting(planningSelection == .meals)
-                .accessibilityHidden(planningSelection != .meals)
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            PillSegmentedControl(label: "Planning destination", selection: $planningSelection,
-                                 options: PlanningDestination.allCases,
-                                 title: { $0.label }, systemImage: { $0.icon },
-                                 identifier: "planning.destination")
-                // A two-option switch, not a full-width bar across an iPad.
-                .frame(maxWidth: 420)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, Space.lg)
-                .padding(.vertical, Space.sm)
-                .background(Palette.bg)
-        }
     }
 
     private func signOut() {
