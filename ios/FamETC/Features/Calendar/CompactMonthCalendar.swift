@@ -13,7 +13,8 @@ struct CompactMonthCalendar: View {
     var showKidLabels = false
     @Binding var selectedDayKey: String
     var onAdd: ((Date) -> Void)?
-    /// Audience chips and the Week | Month pill, scrolled with the content.
+    var onOpenDay: ((String) -> Void)? = nil
+    /// Audience chips and the Day | Week | Month pill, scrolled with the content.
     var accessory: AnyView? = nil
 
     @State private var monthStart = MonthCalendarView.firstOfMonth(Date())
@@ -90,10 +91,25 @@ struct CompactMonthCalendar: View {
         HStack(spacing: Space.sm) {
             Text(Self.monthTitle.string(from: monthStart))
                 .font(Typography.sectionTitle)
-                .foregroundStyle(Palette.frInk)
+                .foregroundStyle(Palette.sdInk)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Space.sm)
             CircleIconButton(systemImage: "chevron.left", label: "Previous month") { shiftMonth(-1) }
+            Button {
+                Haptics.selection()
+                selectedDayKey = Agenda.todayKey()
+                monthStart = MonthCalendarView.firstOfMonth(Date())
+            } label: {
+                Text("Today")
+                    .font(Typography.caption.weight(.bold))
+                    .foregroundStyle(Palette.sdAction)
+                    .padding(.horizontal, Space.md)
+                    .frame(height: 36)
+                    .background(Palette.sdWash, in: Capsule())
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Jump to today")
             CircleIconButton(systemImage: "chevron.right", label: "Next month") { shiftMonth(1) }
         }
     }
@@ -131,7 +147,11 @@ struct CompactMonthCalendar: View {
         let dots = ownerDots(items)
         return Button {
             Haptics.selection()
-            selectedDayKey = key
+            if selected, let onOpenDay {
+                onOpenDay(key)
+            } else {
+                selectedDayKey = key
+            }
         } label: {
             VStack(spacing: 4) {
                 Text("\(day)")
@@ -165,11 +185,22 @@ struct CompactMonthCalendar: View {
 
     @ViewBuilder private var dayHeader: some View {
         let title = Self.dayTitle.string(from: selectedDate)
-        if let onAdd {
-            SectionHeader(title: title, actionTitle: "Add", actionSystemImage: "plus",
-                          actionIdentifier: "calendar.day.add") { onAdd(selectedDate) }
-        } else {
-            SectionHeader(title: title)
+        HStack(spacing: Space.sm) {
+            if let onAdd {
+                SectionHeader(title: title, actionTitle: "Add", actionSystemImage: "plus",
+                              actionIdentifier: "calendar.day.add") { onAdd(selectedDate) }
+            } else {
+                SectionHeader(title: title)
+            }
+            if let onOpenDay {
+                Button("Day view") {
+                    Haptics.selection()
+                    onOpenDay(selectedDayKey)
+                }
+                .font(Typography.caption.weight(.semibold))
+                .foregroundStyle(Palette.sdAction)
+                .frame(minHeight: 44)
+            }
         }
     }
 
@@ -232,10 +263,13 @@ struct CompactMonthCalendar: View {
         var owners: [String] = []
         var dots: [Color] = []
         for item in items {
-            let owner = item.kidId ?? "family"
+            let owner = (item.kind == .homework || item.kind == .deadline) ? "deadline" : (item.kidId ?? "family")
             guard !owners.contains(owner) else { continue }
             owners.append(owner)
-            dots.append(Agenda.kidColor(item.kidId, kids: store.kids) ?? Palette.frYou)
+            let color: Color = (item.kind == .homework || item.kind == .deadline)
+                ? Palette.sdAmber
+                : (Agenda.kidColor(item.kidId, kids: store.kids) ?? Palette.sdViolet)
+            dots.append(color)
             if dots.count == 3 { break }
         }
         return dots

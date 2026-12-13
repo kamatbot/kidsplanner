@@ -129,6 +129,43 @@ struct ChatCard: Codable, Equatable {
     var lines: [String]? = nil
     var actions: [HermesNudgeAction]? = nil
     var state: HermesNudgeState? = nil
+    /// Set to `true` when a sibling's private homework card is redacted for a child session.
+    var isPrivate: Bool? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case type, id, title, url, source, kind, lines, actions, state
+        case isPrivate = "private"
+    }
+}
+
+struct ChatReplyReference: Codable, Equatable {
+    var messageId: String
+    var senderName: String? = nil
+    var snippet: String? = nil
+}
+
+struct ChatSticker: Codable, Equatable {
+    var id: String
+
+    static let allowlist: [(id: String, label: String, assetName: String)] = [
+        ("dancing-dino", "Dancing Dino", "Corner-dancing-dino"),
+        ("clever-fox", "Clever Fox", "Corner-clever-fox"),
+        ("joyful-panda", "Joyful Panda", "Corner-joyful-panda"),
+        ("happy-capybara", "Happy Capybara", "Corner-happy-capybara"),
+        ("pizza-slice", "Pizza Slice", "Corner-pizza-slice"),
+        ("lucky-frog", "Lucky Frog", "Corner-lucky-frog"),
+        ("space-rocket", "Space Rocket", "Corner-space-rocket"),
+        ("reading-bear", "Reading Bear", "Corner-reading-bear"),
+        ("soccer-ball", "Soccer Ball", "Corner-soccer-ball"),
+    ]
+
+    var assetName: String? {
+        Self.allowlist.first(where: { $0.id == id })?.assetName
+    }
+
+    var accessibilityLabel: String {
+        Self.allowlist.first(where: { $0.id == id })?.label ?? id.replacingOccurrences(of: "-", with: " ").capitalized
+    }
 }
 
 /// One button on a `hermes-nudge` card (docs/HERMES-THREADS-CONTRACT.md §3).
@@ -200,8 +237,47 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var buzz: Bool? = nil
     /// Emoji reactions (one of `ChatReaction.all`), absent on older payloads.
     var reactions: [ChatReaction]? = nil
+    /// Quoted reply reference (School Day). Optional/additive.
+    var replyTo: ChatReplyReference? = nil
+    /// One of the 9 allowlisted My Corner stickers (School Day). Optional/additive.
+    var sticker: ChatSticker? = nil
+    /// Client-supplied idempotency key echoed on the sender's POST response.
+    var clientMessageId: String? = nil
 
     var isBuzz: Bool { buzz == true }
+}
+
+enum OptimisticChatStatus: Equatable {
+    case sending
+    case failed
+}
+
+struct ChatEventDraft: Equatable, Identifiable {
+    var id: String = UUID().uuidString
+    var title: String
+    var date: String? = nil
+    var time: String? = nil
+    var kidId: String? = nil
+    var location: String? = nil
+    var notes: String? = nil
+    var sourceMessageId: String? = nil
+}
+
+struct OptimisticChatItem: Identifiable, Equatable {
+    let clientMessageId: String
+    let roomId: String
+    let senderType: String
+    let senderId: String
+    let text: String
+    let card: ChatCard?
+    let media: ChatMedia?
+    let replyTo: ChatReplyReference?
+    let sticker: ChatSticker?
+    let createdAt: String
+    var status: OptimisticChatStatus
+    var error: String?
+
+    var id: String { clientMessageId }
 }
 
 /// One reaction on a message: which of the five, who added it, and their
@@ -239,6 +315,8 @@ struct ChatRoom: Decodable, Identifiable {
     /// Optional/additive — clients must ignore unknown keys, and a
     /// pre-Cuety server response simply omits it.
     var kind: String? = nil
+    /// Server-computed unread count per room (optional/additive).
+    var unreadCount: Int? = nil
 
     var id: String { roomId }
 }
@@ -295,6 +373,7 @@ struct FamilyEvent: Codable, Identifiable {
     var endTime: String?
     var endDate: String?      // YYYY-MM-DD — multi-day span end (nil = single day)
     var notes: String?
+    var location: String? = nil
     var category: String?
     var kidId: String?
     var driverMemberId: String? = nil
@@ -318,11 +397,124 @@ struct FamilyEvent: Codable, Identifiable {
     var isRecurring: Bool { recurring == true || (repeatRule ?? "none") != "none" }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, date, time, endTime, endDate, notes, category, kidId
+        case id, title, date, time, endTime, endDate, notes, location, category, kidId
         case driverMemberId, driverName
         case repeatRule = "repeat"
         case repeatUntil, seriesId, recurring, occurrenceDate, canEdit, sourceType, sourceId, sourceLabel
     }
+}
+
+// MARK: - School Summary & Feeds
+
+struct SchoolChildCounts: Codable, Equatable {
+    var homework: Int
+    var timetable: Int
+}
+
+struct SchoolChildSummary: Codable, Equatable, Identifiable {
+    let kidId: String
+    var name: String
+    var connected: Bool
+    var lastSuccessAt: String? = nil
+    var status: String
+    var calendars: [String] = []
+    var counts: SchoolChildCounts? = nil
+
+    var id: String { kidId }
+
+    init(kidId: String, name: String, connected: Bool, lastSuccessAt: String? = nil,
+         status: String, calendars: [String] = [], counts: SchoolChildCounts? = nil) {
+        self.kidId = kidId
+        self.name = name
+        self.connected = connected
+        self.lastSuccessAt = lastSuccessAt
+        self.status = status
+        self.calendars = calendars
+        self.counts = counts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kidId, name, connected, lastSuccessAt, status, calendars, counts
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kidId = try c.decode(String.self, forKey: .kidId)
+        name = try c.decode(String.self, forKey: .name)
+        connected = try c.decode(Bool.self, forKey: .connected)
+        lastSuccessAt = try c.decodeIfPresent(String.self, forKey: .lastSuccessAt)
+        status = try c.decode(String.self, forKey: .status)
+        calendars = try c.decodeIfPresent([String].self, forKey: .calendars) ?? []
+        counts = try c.decodeIfPresent(SchoolChildCounts.self, forKey: .counts)
+    }
+}
+
+struct SchoolSummaryResponse: Codable, Equatable {
+    var children: [SchoolChildSummary]
+    var calendars: [String] = []
+
+    init(children: [SchoolChildSummary], calendars: [String] = []) {
+        self.children = children
+        self.calendars = calendars
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case children, calendars
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        children = try c.decodeIfPresent([SchoolChildSummary].self, forKey: .children) ?? []
+        calendars = try c.decodeIfPresent([String].self, forKey: .calendars) ?? []
+    }
+}
+
+struct SchoolFeedConnectionStatus: Codable, Equatable, Identifiable {
+    let kidId: String
+    var connected: Bool
+    var updatedAt: String? = nil
+    var lastAttemptAt: String? = nil
+    var lastSyncAt: String? = nil
+    var nextSyncAt: String? = nil
+    var syncDue: Bool? = nil
+    var paused: Bool? = nil
+    var lastError: String? = nil
+    var week: Int? = nil
+    var homeworkCount: Int? = nil
+    var timetableCount: Int? = nil
+
+    var id: String { kidId }
+}
+
+struct SchoolStatusResponse: Codable, Equatable {
+    var connected: Bool
+    var encryptionAvailable: Bool? = nil
+    var feedEncryptionAvailable: Bool? = nil
+    var feedConnections: [SchoolFeedConnectionStatus] = []
+}
+
+struct CalendarFeedBuiltin: Codable, Equatable, Identifiable {
+    let id: String
+    var name: String
+    var description: String? = nil
+    var filterKeyword: String? = nil
+}
+
+struct CalendarFeedSubscription: Codable, Equatable, Identifiable {
+    let id: String
+    var kidId: String
+    var feedId: String? = nil
+    var customName: String? = nil
+    var label: String? = nil
+    var filterKeyword: String? = nil
+    var deadline: Bool? = nil
+    var createdAt: String? = nil
+}
+
+struct CalendarFeedsResponse: Codable, Equatable {
+    var builtin: [CalendarFeedBuiltin] = []
+    var subscriptions: [CalendarFeedSubscription] = []
+    var lastSyncAt: String? = nil
 }
 
 /// One student-owned step in a homework plan. The array order is significant:

@@ -17,6 +17,8 @@ struct MonthCalendarView: View {
     /// Today's week strip: show this yyyy-MM-dd day's month and open its
     /// agenda once, then clear it.
     var focusDayKey: Binding<String?> = .constant(nil)
+    var selectedDayKey: Binding<String> = .constant(Agenda.todayKey())
+    var onOpenDay: ((String) -> Void)? = nil
     @State private var monthAnchor = MonthCalendarView.firstOfMonth(Date())
     @State private var dayAgendaRef: DayAgendaRef?
 
@@ -54,8 +56,14 @@ struct MonthCalendarView: View {
                                         maxVisibleItems: compactLandscape ? 1 : Self.visibleItems(
                                             cellHeight: cellHeight(availableHeight: proxy.size.height, weekCount: weekCount)
                                         ),
+                                        isSelected: key == selectedDayKey.wrappedValue,
                                         onOpenAgenda: {
-                                            dayAgendaRef = DayAgendaRef(id: key, date: date)
+                                            if key == selectedDayKey.wrappedValue, let onOpenDay {
+                                                onOpenDay(key)
+                                            } else {
+                                                selectedDayKey.wrappedValue = key
+                                                dayAgendaRef = DayAgendaRef(id: key, date: date)
+                                            }
                                         })
                                     .frame(height: cellHeight(availableHeight: proxy.size.height, weekCount: weekCount))
                             } else {
@@ -74,10 +82,18 @@ struct MonthCalendarView: View {
             .padding(.vertical, compactLandscape ? Space.xs : Space.lg)
         }
         .refreshable { await store.refreshDashboard() }
+        .onKeyPress(.leftArrow) {
+            shift(-1)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            shift(1)
+            return .handled
+        }
         .sheet(item: $dayAgendaRef) { ref in
             // Keep the selected date, but derive its rows from the same live,
             // audience-scoped inputs as the grid after an edit or refresh.
-            DayAgendaSheet(date: ref.date, items: itemsByDay[ref.id] ?? [])
+            DayAgendaSheet(date: ref.date, dayKey: ref.id, items: itemsByDay[ref.id] ?? [], onOpenDay: onOpenDay)
         }
         .onAppear { focusPendingDay() }
         .onChange(of: focusDayKey.wrappedValue) { _, _ in focusPendingDay() }
@@ -86,8 +102,8 @@ struct MonthCalendarView: View {
     private func focusPendingDay() {
         guard let key = focusDayKey.wrappedValue, let date = DateFmt.ymd.date(from: key) else { return }
         focusDayKey.wrappedValue = nil
+        selectedDayKey.wrappedValue = key
         monthAnchor = Self.firstOfMonth(date)
-        dayAgendaRef = DayAgendaRef(id: key, date: date)
     }
 
     private func cellHeight(availableHeight: CGFloat, weekCount: Int) -> CGFloat {
@@ -146,7 +162,10 @@ struct MonthCalendarView: View {
                 .accessibilityLabel("New event")
             }
             Button { shift(-1) } label: { chevron("chevron.left") }
-            Button { monthAnchor = Self.firstOfMonth(Date()) } label: {
+            Button {
+                selectedDayKey.wrappedValue = Agenda.todayKey()
+                monthAnchor = Self.firstOfMonth(Date())
+            } label: {
                 Text("Today").font(Typography.caption.weight(.bold)).foregroundStyle(Palette.accent)
                     .padding(.horizontal, Space.md)
                     .frame(height: 36)
@@ -212,6 +231,7 @@ private struct DayCell: View {
     let homeworkIDs: Set<String>
     let showKidLabels: Bool
     let maxVisibleItems: Int
+    var isSelected: Bool = false
     let onOpenAgenda: () -> Void
     @State private var targeted = false
     @State private var eventDetailRef: DayEventRef?
@@ -247,10 +267,11 @@ private struct DayCell: View {
         }
         .padding(4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background((targeted || isToday) ? Palette.frYouSoft : Palette.frCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background((targeted || isToday) ? Palette.sdWash : Palette.sdCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isToday ? Palette.accent : Palette.border, lineWidth: isToday ? 2 : 1)
+                .strokeBorder(isToday ? Palette.sdViolet : (isSelected ? Palette.sdAction : Palette.sdRule),
+                              lineWidth: (isToday || isSelected) ? 2 : 1)
         )
         .dropDestination(for: String.self) { ids, _ in
             guard store.isParent, let id = ids.first, homeworkIDs.contains(id) else { return false }
@@ -266,9 +287,10 @@ private struct DayCell: View {
         // Today schedule + canvas-1b), otherwise falls back to a kind color.
         // Trips (docs/TRIPS-PLAN.md): read-only trip-derived events carry
         // `category == "trip"` — teal, matching AgendaRow's airplane icon.
-        let color: Color = Agenda.kidColor(item.kidId, kids: store.kids)
-            ?? (item.familyEvent?.category == "trip" ? Palette.teal
-                : (item.kind == .homework ? Palette.blue : (item.kind == .deadline ? Palette.frDanger : Palette.accent)))
+        let color: Color = (item.kind == .homework || item.kind == .deadline)
+            ? Palette.sdAmber
+            : (Agenda.kidColor(item.kidId, kids: store.kids)
+                ?? (item.familyEvent?.category == "trip" ? Palette.teal : Palette.sdViolet))
         let kidName = showKidLabels ? Agenda.kidName(item.kidId, kids: store.kids) : nil
         let titleText = (item.familyEvent?.isRecurring == true ? "↻ " : "")
             + (kidName.map { "\($0): " } ?? "") + item.title
@@ -277,12 +299,15 @@ private struct DayCell: View {
             Text(titleText)
                 .font(.system(size: 9, weight: .semibold))
                 .lineLimit(1)
-                .foregroundStyle(Palette.text)
-                .strikethrough(item.homework?.isDone == true, color: Palette.textSecond)
+                .foregroundStyle((item.kind == .homework || item.kind == .deadline) ? Palette.sdAmberInk : Palette.sdInk)
+                .strikethrough(item.homework?.isDone == true, color: Palette.sdMuted)
         }
         .padding(.vertical, 2).padding(.trailing, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(item.kidId == nil ? Palette.frYouSoft : color.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background((item.kind == .homework || item.kind == .deadline)
+                    ? Palette.sdAmberSoft
+                    : (item.kidId == nil ? Palette.sdWash : color.opacity(0.16)),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         if item.kind == .homework, store.isParent, let hw = item.homework {
             label.draggable(hw.id)
         } else if let fe = item.familyEvent {
@@ -313,7 +338,9 @@ private struct DayAgendaRef: Identifiable {
 /// complete day reachable, including the existing event and homework details.
 private struct DayAgendaSheet: View {
     let date: Date
+    let dayKey: String
     let items: [AgendaItem]
+    var onOpenDay: ((String) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var eventDetailRef: DayEventRef?
     @State private var homeworkID: String?
@@ -343,7 +370,17 @@ private struct DayAgendaSheet: View {
             .listStyle(.insetGrouped)
             .navigationTitle(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                if let onOpenDay {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Day view") {
+                            dismiss()
+                            onOpenDay(dayKey)
+                        }
+                    }
+                }
+            }
         }
         .sheet(item: $eventDetailRef) { ref in
             EventDetailSheet(eventId: ref.eventId, occurrenceDate: ref.occurrenceDate)
