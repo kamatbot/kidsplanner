@@ -1,75 +1,89 @@
 ---
-name: Fam ETC — Family Rings
-description: Every child's day is rings to close; the parent's ring is what needs you.
-seed: 19a71449
-approved: 2026-09-26
+name: Fam ETC — School Day
+description: Calm paper-and-ink family planner built so a parent sees who is handling pickup and a child sees what is due before exploring the app.
+spec: origin/design/fametc-school-day:docs/design/school-day/README.md
+supersedes:
+  - Family Rings (web, 2026-09-26)
+  - Soft Rings (iOS, 2026-10-17)
 colors:
-  background: '#F4F5F7'
+  canvas: '#FBFAF7'
   card: '#FFFFFF'
-  card-secondary: '#F7F8FA'
-  rule: '#E7E9EE'
-  ink: '#15171C'
-  ink-secondary: '#6B7280'
-  action: '#7B4DFF'
-  action-ink: '#5B2EE6'
-  homework: '#F5821F'
-  habits: '#D946EF'
-  daily3: '#0EA58C'
-  fams: '#D99A00'
+  ink: '#222237'
+  muted: '#66657A'
+  rule: '#E9E7EC'
+  violet: '#6943ED'
+  action-ink: '#5834CE'
+  wash: '#F0EBFF'
+  plan-mint: '#D9F4DF'
+  plan-mint-end: '#C0EDDD'
+  plan-pine: '#153B34'
+  plan-pine-action: '#193F38'
+  plan-ok-bg: '#DFF7EB'
+  plan-ok-ink: '#236550'
+  deadline-amber-bg: '#FFF0D7'
+  deadline-amber-now-bg: '#FFEFE6'
+  deadline-amber-ink: '#864512'
+  deadline-amber-now-ink: '#A74422'
+  deadline-amber-edge: '#EC9438'
 typography:
   family: Geist
   weights: 100–900
   numeric: tabular-nums
-  greeting: 30px / 700
-  hero: 64px / 800
-  statistic: 30px / 800
-  card-title: 20px / 700
-  action-title: 17px / 600
-  body: 14px / 400
-  meta: 13px / 400
-  section: 12px / 600 / uppercase
+  desktop-heading: 30–42px / 705
+  mobile-heading: 26–31px / 705
+  section-heading: 21–26px / 705
+  bubble: 15–16px / 460
+  metadata: 13–14px / 450
 radii:
-  card: 24px
-  phone-card: 20px
+  surface: 22–27px
+  card: 22px
+  chat-panel: 26px
+  hero-and-dialog: 27px
   input: 12px
   pill: 999px
 spacing:
-  desktop-canvas: 30px 32px
-  phone-canvas: 14px 16px
-  card-gap: 20px
-  phone-gap: 14px
+  rhythm: 8pt
+  desktop-max-width: 1520px
+  touch-target-min: 44pt
+layout:
+  docked-chat-width: 392–488px
+  mobile-breakpoint: '<901px'
+  calendar-compact-breakpoint: '<761px'
 ---
 
-# Family Rings
+# School Day
 
-The source of truth is [the approved brief](docs/design/family-rings/BRIEF.md) and its light, dark and phone reference images. All web app surfaces share the exact light/dark `--fr-*` tokens in `public/css/horizon.css`; existing token names alias them. Geist is self-hosted with its OFL license. No runtime font service or new JavaScript dependency is used.
+The owner-confirmed design specification is `origin/design/fametc-school-day:docs/design/school-day/README.md`, superseding **Family Rings** on web and **Soft Rings** on iOS. All signed-in web and native primary surfaces share this system while preserving production dark mode (semantic dark tokens), `fam_` storage names, encryption at rest, passkey/session revocation, Cuety assistant separation, kid privacy/role boundaries, and the public marketing landing page (`landing.html` / `landing.css`, which keeps its Horizon palette and typography unchanged).
 
-The 224px sidebar and resizable 340px family chat frame Today. The first card pairs a 188px violet ring with at most three actions. The center counts eligible open actions; its arc measures actions cleared today against cleared plus due by today. Future snoozes do not enter the preview. Parents review homework; their buttons never complete a child's assignment. All-actions retains creation, completion, snooze and delete according to existing permissions.
+## Design Tokens
 
-“Cleared today” uses the server-recorded `completedAt` in the viewer's local day. Editing a completed action preserves that timestamp; reopening or snoozing clears it. Legacy completions and already-finished imported homework without a known completion time do not contribute to today's count.
+- **Surfaces & palette:** Warm canvas `#FBFAF7`, white paper cards `#FFFFFF`, primary ink `#222237`, muted secondary ink `#66657A`, hairline rule `#E9E7EC`, primary violet `#6943ED`, stronger action ink `#5834CE`, and soft violet wash `#F0EBFF`.
+- **Semantic signals:** Mint/pine (`#D9F4DF`–`#C0EDDD` gradient, `#153B34`/`#193F38` text/action, `#DFF7EB`/`#236550` ok badge) marks plans and confirmed pickups. Amber (`#FFF0D7`/`#FFEFE6`, `#864512`/`#A74422`, `#EC9438` accent) marks near deadlines alongside explicit text labels. Configured child colors and avatars identify people, never ranking or metric categories.
+- **Dark mode:** Preserve the existing semantic dark appearance in Auto/Light/Dark Settings on both web and iOS.
+- **Typography:** Self-hosted Geist variable 100–900 with `tabular-nums` throughout: 30–42 px desktop headings, 26–31 px mobile headings, 21–26 px section heads, 15–16 px chat bubbles, and 13–14 px metadata. iOS uses Geist with the system text scale / Dynamic Type.
+- **Spacing, radii & targets:** 8 pt rhythm, 22–27 px surface radii (22 px lists/cards, 26 px docked chat container, 27 px hero card and dialogs), and generous whitespace between tasks. All interactive controls maintain at least a 44 pt × 44 pt hit target (using invisible hit insets where visually smaller).
 
-Child cards remain in family order. Their 156px rings always use rose outer homework, teal middle habits and azure inner Daily 3. Homework includes this Monday–Sunday plus unfinished overdue items; habits use today's recorded check-ins; Daily 3 includes only News, Quote and Word. Unknown Daily 3 is labeled unavailable and its ring is omitted. Empty denominators use dashed tracks. Fams balances and the gold weekly bar keep their actual numerator and limit visible.
+## Navigation & Layout Rules
 
-The day strip runs 7 AM–9 PM; overlapping events occupy separate lanes, and all-day/out-of-hours events remain accessible beside it. On narrow screens the track scrolls internally and centers the current time. Tonight links parents to Meals. News, Quote, Word and Challenge tiles lead to the existing mounted panels so drafts and puzzle state survive navigation.
+Five primary destinations appear in exact order across web, iPhone, and iPad:
 
-Phones use a brand/avatar header, five destinations in a 76px bottom bar and a 56px chat button. Cards stack and rings scale to 120px. Two child columns begin at 900px of available Today content to preserve the approved 1600px desktop composition with its sidebar and chat; narrower cards stack. This resolves the brief's 1100px container threshold against its 1600px reference image, which supplies about 960px of content.
+**Today · Calendar · Homework · School · Chat** (children see **My school** for School).
 
-Kid Today contains only the signed-in child's actionable work and progress, with learning promoted after the hero. Parent-only child insights, setup, Tonight and Hermes case tools retain their existing role boundaries. The dedicated parent child view adds a 220px ring hero and Mon–Sun recorded bars; absent history and future days remain unrecorded. Homework, Goals, Calendar, Activities, Trips, Meals, Notes, Settings, billing, security and authentication retain their existing functions on the shared visual system.
+- **Wide screens (≥ 901 px, up to 1520 px centered):** Today, Homework, and School pair the planner column with a stable **392–488 px docked Chat** column featuring an in-place expansion control and production resize support. On iPad landscape, Today, Homework, and School retain this dual view.
+- **Full-width Calendar:** Calendar claims all available workspace width—omitting the chat dock—across Month, Week, and Day views while keeping chat mounted and drafts intact one tab/click away.
+- **Mobile & compact (`< 901 px`):** A **5-tab bottom bar** with safe-area bottom padding frames the planner; Chat opens as a dedicated full-screen page with a safe-area-aware composer and bottom sheets (`dialog`). At large Dynamic Type sizes, multi-column regions stack early, and account controls remain reachable when the software keyboard is open.
+- **Secondary features & personal space:** Secondary features (**Trips, Meals, Shopping, Notes, Activities, Goals**) move into **"Family tools"** behind the profile menu (still contextually reachable from plans and messages, with existing routes and data preserved). **Daily 4**, learning tiles, habits, puzzles, rewards, and **My Corner** move into the child's personal space (My Corner and its stickers remain iOS-only and private per account/family/role). Remove aggregate rings, points, streaks, promotional tiles, assistant queues, and empty setup cards from the shared start screen; keep billing, privacy, exports, family membership, sign-out, and account switching accessible even when initial family loading fails.
 
-Every ring includes a textual accessible label. Controls keep visible focus, native dialog/tab keyboard behavior, and textual counts alongside colors. Changes animate SVG arcs over 700ms, with a brief increment spark and completion glow; reduced-motion preference disables these effects. There is no confetti or ranking.
+## Surface & Interaction Rules
 
-The native implementation follows the same Family Rings contract below. The public landing retains its Horizon palette and typography through a scoped token preservation rule; its HTML and CSS are unchanged.
+- **Today:** Surfaces a parent-only fixable school exception when present, one time-sensitive next decision card (unresolved change, unclaimed or confirmed pickup with atomic claim/release, or next commitment/assignment), up to three pending homework items, and upcoming plans with a Full day shortcut into Calendar Day.
+- **Calendar:** Opens in Month (Monday-first; filled dot for today, outline for selection); Week uses a shared hour axis with concurrent lanes and click-to-prefill; Day uses a 7-day strip and keeps deadlines in a separate list without fake start times. Below 761 px, Month switches to seven columns with colored markers plus an agenda below, and Week becomes a vertical dated agenda. School timetables stay in a separate read-only layer.
+- **Homework:** Parents see per-child filters, source, instructions, and scheduling helpers; children see their own assignments, steps, and completion control. Parents must never mark homework done for a child (enforced on server and client).
+- **School / My school:** Parents manage one connection per child (health, last successful refresh, Sync now, Replace links, confirmed Disconnect) and independent read-only calendar subscriptions. Children see a read-only **My school** view without provider secrets.
+- **Chat:** Opens to the family room by default, with a room picker keeping Cuety (`hermes`) and trip threads separate with per-room unread counts, drafts, quoting state, read cursors, and scroll anchors. Submitting immediately inserts a local row and clears only the consumed draft generation while keeping `queued`, `sending`, `acknowledged`, `read`, and `failed` states distinct and reconciling by `clientMessageId`. Supports empty-composer heart, 55 pt horizontal swipe-to-reply (with tap/hover equivalents), emoji and My Corner sticker drawer, media/assignment/plan/voice attachment sheet, up to 3 contextual quick replies, viewport anchoring while reading older history, and hardware keyboard shortcuts (`Enter`, `Shift+Enter`, `/`, `Escape`).
 
-## Native Family Rings
+## Motion, Haptics & Accessibility
 
-The native contract is [IOS-BRIEF.md](docs/design/family-rings/IOS-BRIEF.md); since 2026-10-17 its layout and type sections are superseded by the soft layout below, while its colours, rings, data and roles still apply. `Theme.swift` aliases existing native color names to the exact adaptive `fr*` palette and bundles Geist (OFL). Borderless cards, tabular numerals and the shared `FamilyRing` keep native screens aligned with the web. Empty tracks are dashed, zero progress has no cap dot, missing data is omitted, and Reduce Motion removes fill animation, sparks and glow.
-
-Today retains the five native tabs. Parents get Needs You, up to three review/action rows, child cards, Tonight and Daily 3. Children get only their own work, their own ring card and their study space. Counts come from `FamilyRingsMath.swift`; cleared actions require a recorded `completedAt`. Goals are loaded as native models and habit changes refresh after the Goals sheet closes. Calendar event lanes use recorded start/end times; compact day strips scroll internally.
-
-Koko is a child-only entry to a study panel: the next open homework task, an energy check-in and My Corner. Energy stays local until the child explicitly sends the preview to family chat. My Corner stores a private note and a small sticker collection under the child account, with conflict handling and encrypted storage. Account changes dismiss private sheets and sign-out clears native state before waiting for server revocation.
-
-Widgets/watch remain on their existing design pending owner device approval. Native release still needs owner device checks and real-family web parity; native archive/upload remains owner-controlled and separate from the authorized web release.
-
-## Native soft layout (2026-10-17)
-
-The native app follows [soft-rings/IOS-BRIEF.md](docs/design/soft-rings/IOS-BRIEF.md), approved by the owner on 2026-10-17. The Family Rings colours are unchanged and identical to the web. What changes is layout and type: Playfair Display (bundled unmodified, OFL) for greetings, titles and section headings over Geist text and tabular numerals; rounder borderless cards; a violet `frYouSoft` header glow; 44pt circle icon buttons and pill segmented controls; and a Monday–Sunday week strip on Today. On Today, an "Up next" event card (child-colour wash, activity symbol, optional `EventArt-<key>` illustration) replaces the 7 AM–9 PM timeline, and Tonight becomes its own card. Calendar, Homework and Chat take the same surfaces. Data, ring maths, permissions and Hermes placement are unchanged, and the web keeps Family Rings.
+- **Motion:** A sent bubble settles upward 7 pt from 93% scale over 180–280 ms. A heart or sticker may emit a single short color burst; the hero ball settles once on entry and never repeats on background updates. Reaction updates animate only the reaction cluster; normal messages remain visually quiet.
+- **Haptics (iOS):** Selection feedback at reply threshold, light tap on explicit reaction, and a single soft success on confirmed pickup or homework completion. Never vibrate on incoming bubbles, background sync, or retries, and suppress duplicate feedback across transport callbacks.
+- **Accessibility:** Every gesture has a labeled control equivalent. Preserve visible `:focus-visible` outlines, dialog focus return, text status labels alongside color, color-independent avatars, and single announcements per new message. Honor Reduce Motion (immediate insertion and static success mark, disabling motion transitions/animations), Reduce Transparency, high contrast, Dynamic Type / larger text, and external keyboard navigation.
