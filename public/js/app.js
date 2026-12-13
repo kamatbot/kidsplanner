@@ -218,6 +218,7 @@ function applyThemeChoice() {
   document.querySelectorAll('#theme-toggle [data-theme-choice]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.themeChoice === choice);
   });
+  window.FamSchoolDayNav?.refreshAppearanceToggle?.();
 }
 
 function initTheme() {
@@ -1279,6 +1280,8 @@ function showDashboard() {
 
   initTheme();
   initChatDockWidth();
+  window.FamSchoolDayNav?.init?.();
+  window.FamChat?.init?.();
 
   weekStart = mondayOf(now);
   monthDate = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -1292,6 +1295,7 @@ function showDashboard() {
   loadFamilyActions();
   renderChatDockAvatars();
   applyChatDockState('today');
+  window.FamSchoolDayNav?.refreshNavAndAccount?.();
 
   // Manual events (server-synced with iOS): fetch once up front — until it
   // resolves the calendar renders the localStorage mirror. Also uploads any
@@ -1322,6 +1326,7 @@ function showDashboard() {
   // Private child feeds: status contains no URLs/codes and is safe to load on
   // app start. The server performs the actual eight-hour synchronization.
   loadSchoolApiStatus().then(() => renderSchoolApiSettings());
+  window.FamSchoolDayToday?.loadSchoolSummary?.();
 
   // School stats (house points/attendance/canteen) — purely localStorage-
   // sourced (populated by the extension's famImportSchoolData bridge calls),
@@ -1986,6 +1991,8 @@ function openAddEventModal(ds, time) {
   document.getElementById('event-date').value    = startDate;
   document.getElementById('event-time').value    = time || '';
   document.getElementById('event-end-time').value= '';
+  const locEl = document.getElementById('event-location');
+  if (locEl) locEl.value = '';
   document.getElementById('event-notes').value   = '';
   document.getElementById('event-end-date').value = '';
   document.getElementById('event-end-date').min   = startDate;
@@ -2097,6 +2104,8 @@ function openEditEventModal(ev) {
   document.getElementById('event-date').value     = startDate;
   document.getElementById('event-time').value     = ev.time || '';
   document.getElementById('event-end-time').value = ev.endTime || '';
+  const locEl = document.getElementById('event-location');
+  if (locEl) locEl.value = ev.location || '';
   document.getElementById('event-notes').value    = ev.notes || '';
   document.getElementById('event-end-date').value = ev.endDate || '';
   document.getElementById('event-end-date').min    = startDate;
@@ -2149,6 +2158,7 @@ async function saveEvent(e) {
   const chatSource = chatEventComposerSource;
   const audience = document.getElementById('event-audience').value;
   const driverEl = document.getElementById('event-driver');
+  const locationEl = document.getElementById('event-location');
   const isKid = typeof isKidSession === 'function' ? isKidSession() : false;
   const driverMemberId = (!isKid && driverEl) ? (driverEl.value || null) : null;
   const payload = {
@@ -2157,6 +2167,7 @@ async function saveEvent(e) {
     date:     document.getElementById('event-date').value,
     time:     document.getElementById('event-time').value,
     endTime:  document.getElementById('event-end-time').value,
+    location: locationEl ? locationEl.value.trim() : '',
     category: document.querySelector('input[name="cat"]:checked').value,
     notes:    document.getElementById('event-notes').value.trim(),
     endDate:  document.getElementById('event-end-date').value || null,
@@ -4020,6 +4031,10 @@ function confirmMealPlanReviewImport() {
 }
 
 function renderChatMessages() {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.renderMessages === 'function') {
+    window.FamChat.renderMessages();
+    return;
+  }
   // Cuety is showing in #chat-messages right now — keep chatMessages/cursors
   // current (mergeChatMessages already ran, and lights the Family dot for new
   // messages) but don't touch the DOM. Family behaviour below this guard is
@@ -4878,6 +4893,10 @@ function renderChatRoomTabs() {
 }
 
 function switchChatRoom(room) {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.switchRoom === 'function') {
+    window.FamChat.switchRoom(room);
+    return;
+  }
   chatActiveRoom = room === 'hermes' ? 'hermes' : 'family';
   chatRoomDot[chatActiveRoom] = false;
   renderChatRoomTabs();
@@ -5161,8 +5180,9 @@ function toggleKidChat() {
   if (open) markChatSeen();
 }
 
-const CHAT_DOCK_MODE = { today: 'open', child: 'collapsed', calendar: 'collapsed', homework: 'collapsed', goals: 'collapsed', activities: 'collapsed', hermes: 'collapsed', notes: 'hidden', settings: 'hidden' };
+const CHAT_DOCK_MODE = { today: 'open', child: 'collapsed', calendar: 'collapsed', homework: 'open', school: 'open', chat: 'full', personal: 'collapsed', goals: 'collapsed', activities: 'collapsed', hermes: 'collapsed', notes: 'hidden', settings: 'hidden' };
 function applyChatDockState(tab) {
+  window.FamSchoolDayNav?.applyShellLayout?.(tab);
   const dock = document.getElementById('chat-dock');
   if (!dock) return;
   const mode = CHAT_DOCK_MODE[tab] || 'open';
@@ -5174,7 +5194,7 @@ function applyChatDockState(tab) {
   // shouldn't appear at all when the dock itself is hidden (Notes/Settings).
   const fab = document.getElementById('chat-fab');
   if (fab) fab.hidden = mode === 'hidden';
-  if (mode === 'open') markChatSeen(); else updateChatUnreadBadge();
+  if (mode === 'open' || mode === 'full') markChatSeen(); else updateChatUnreadBadge();
 }
 
 /* ============================================================
@@ -5267,6 +5287,9 @@ function chatSendRequest(text, media = null) {
 }
 
 async function handleSendChatMessage(e) {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.handleSubmit === 'function') {
+    return window.FamChat.handleSubmit(e);
+  }
   if (typeof chatActiveRoom !== 'undefined' && chatActiveRoom === 'hermes') return handleSendHermesMessage(e, document.getElementById('chat-input'));
   e.preventDefault();
   const input = document.getElementById('chat-input');
@@ -5560,6 +5583,7 @@ function groupHomeworkByDueDate(items) {
 }
 
 function updateHomeworkBadge() {
+  window.FamSchoolDayNav?.refreshHomeworkBadge?.();
   const badge = document.getElementById('sidebar-homework-badge');
   if (!badge) return;
   // Today (and the sidebar badge) show the whole family, unfiltered — the
@@ -5620,6 +5644,10 @@ function homeworkDateHeading(date) {
 
 function renderHomeworkHub() {
   populateSubjectFilter();
+  if (document.getElementById('sd-homework-root') && window.FamSchoolDayHomework) {
+    window.FamSchoolDayHomework.render();
+    return;
+  }
   const list = document.getElementById('homework-list');
   if (!list || !window.famHomeworkWorkspace) return;
   const model = homeworkWorkspaceModel();
@@ -6550,6 +6578,8 @@ function renderTodayScreen() {
   window.famPuzzleStudio?.setScope(sessionUser && currentFamily ? `${sessionUser.id}:${currentFamily.id}` : '');
   window.famMoodCheckIn?.mount(() => ["kid", "parent"].includes(sessionUser?.role) && currentFamily ? `${sessionUser.id}:${currentFamily.id}:${sessionUser.role}` : "");
   if (!sessionUser) return;
+  window.FamSchoolDayNav?.refreshNavAndAccount?.();
+  window.FamSchoolDayToday?.render?.();
   const mobileAvatar = document.getElementById('mobile-user-avatar');
   if (mobileAvatar) {
     mobileAvatar.textContent = (sessionUser.name || 'F').slice(0,1).toUpperCase();
@@ -6887,6 +6917,12 @@ function openAddHomeworkModal(prefill) {
   }
   openModal('add-homework-modal');
 }
+
+function famEditHomeworkById(id) {
+  activeHomeworkId = id;
+  editCurrentHomework();
+}
+window.famEditHomeworkById = famEditHomeworkById;
 
 function editCurrentHomework() {
   const item = homeworkItems.find((h) => h.id === activeHomeworkId);
@@ -7570,17 +7606,7 @@ function visibleHomeworkDueItems() {
    dock being visible at all (docked or collapsed), so it never polls
    needlessly once hidden.
 ============================================================ */
-function switchNavTab(tab) {
-  if (tab === 'child' && (isKidSession() || !sessionUser || !currentFamily?.kids?.some(kid => kid.id === activeChildViewId))) tab = 'today';
-  if (tab !== 'child') { activeChildViewId = null; window.famChildView?.cancel(); }
-  const childPanel = document.getElementById('tab-child');
-  if (childPanel) childPanel.hidden = tab !== 'child';
-  document.querySelectorAll('.sidebar-nav-item').forEach((t) => {
-    t.classList.toggle('active', t.dataset.tab === tab);
-  });
-  document.querySelectorAll('.tab-panel').forEach((p) => {
-    p.classList.toggle('active', p.id === `tab-${tab}`);
-  });
+function famOnTabActivated(tab) {
   applyChatDockState(tab);
   window.famChildView?.renderNavigation();
 
@@ -7593,9 +7619,6 @@ function switchNavTab(tab) {
   if (tab === 'notes') { loadNotes(); }
   if (tab === 'hermes') { loadCompanionSettings(true); renderHermesPage(); }
 
-  // Chat is docked/collapsed (not hidden) on every tab except Notes/Settings —
-  // keep it live and polling on all of those, stop only where it's hidden.
-  // Cuety polls on the same lifecycle, independently of family chat.
   if (CHAT_DOCK_MODE[tab] !== 'hidden') {
     loadChatMessages();
     startChatPolling();
@@ -7605,6 +7628,25 @@ function switchNavTab(tab) {
     stopChatPolling();
     stopHermesPolling();
   }
+}
+window.famOnTabActivated = famOnTabActivated;
+
+function switchNavTab(tab) {
+  if (typeof window !== 'undefined' && window.FamSchoolDayNav && typeof window.FamSchoolDayNav.switchTab === 'function') {
+    window.FamSchoolDayNav.switchTab(tab);
+    return;
+  }
+  if (tab === 'child' && (isKidSession() || !sessionUser || !currentFamily?.kids?.some(kid => kid.id === activeChildViewId))) tab = 'today';
+  if (tab !== 'child') { activeChildViewId = null; window.famChildView?.cancel(); }
+  const childPanel = document.getElementById('tab-child');
+  if (childPanel) childPanel.hidden = tab !== 'child';
+  document.querySelectorAll('.sidebar-nav-item').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  document.querySelectorAll('.tab-panel').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tab}`);
+  });
+  famOnTabActivated(tab);
 }
 
 function openChildView(kidId) {
@@ -7675,6 +7717,9 @@ async function handleLogout() {
   activeChildViewId = null;
   window.famChildView?.clear();
   window.famChildProgress?.clear();
+  window.FamChat?.onLogout?.();
+  window.FamSchoolDayToday?.clear?.();
+  window.FamSchoolDayHomework?.clear?.();
   window.location.href = notificationCleanupFailed ? '/login?notifications=cleanup-failed' : '/login';
 }
 
@@ -8987,11 +9032,15 @@ async function init() {
   if (!ok) return; // redirected to /login
   window.famPuzzleStudio?.mount(document.getElementById('puzzle-studio'), () => sessionUser && currentFamily ? `${sessionUser.id}:${currentFamily.id}` : '');
   showDashboard();
-  // Standalone feature pages link back into the shared shell with a tab query
-  // so the persistent navigation lands on the requested surface directly.
-  const requestedTab = new URLSearchParams(window.location.search).get('tab');
-  if (['today', 'calendar', 'homework', 'goals', 'activities', 'notes', 'settings'].includes(requestedTab)) {
-    switchNavTab(requestedTab);
+  // Standalone feature pages and deep links (#calendar, ?tab=...) land directly.
+  const deepTab = window.FamSchoolDayNav?.resolveDeepLinkTab?.();
+  if (deepTab) {
+    switchNavTab(deepTab);
+  } else {
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (['today', 'calendar', 'homework', 'school', 'chat', 'personal', 'goals', 'activities', 'notes', 'settings', 'hermes'].includes(requestedTab)) {
+      switchNavTab(requestedTab);
+    }
   }
   const requestedChild = new URLSearchParams(window.location.search).get('child');
   if (requestedChild) openChildView(requestedChild);
@@ -9001,6 +9050,33 @@ async function init() {
   startKidRequestPolling(); // parents: surface pending kid sign-in requests
   renderInstallAppControl();
   registerServiceWorker().then(renderNotificationsControl).then(startReminderLoop);
+}
+
+// Expose live bindings for modular School Day surface scripts (today, homework,
+// school, chat, nav) while preserving lexical `let` bindings inside app.js.
+if (typeof window !== 'undefined') {
+  const sharedBindings = {
+    sessionUser: [() => sessionUser, (v) => { sessionUser = v; }],
+    currentFamily: [() => currentFamily, (v) => { currentFamily = v; }],
+    activeChildViewId: [() => activeChildViewId, (v) => { activeChildViewId = v; }],
+    activeKidId: [() => activeKidId, (v) => { activeKidId = v; }],
+    todayActionItems: [() => todayActionItems, (v) => { todayActionItems = v; }],
+    chatMessages: [() => chatMessages, (v) => { chatMessages = v; }],
+    chatActiveRoom: [() => chatActiveRoom, (v) => { chatActiveRoom = v; }],
+    hermesMessages: [() => hermesMessages, (v) => { hermesMessages = v; }],
+    schoolFeedsInfo: [() => schoolFeedsInfo, (v) => { schoolFeedsInfo = v; }],
+    schoolEvents: [() => schoolEvents, (v) => { schoolEvents = v; }],
+    schoolSyncErrors: [() => schoolSyncErrors, (v) => { schoolSyncErrors = v; }],
+    homeworkItems: [() => homeworkItems, (v) => { homeworkItems = v; }],
+    homeworkLoadState: [() => homeworkLoadState, (v) => { homeworkLoadState = v; }],
+    activeHomeworkId: [() => activeHomeworkId, (v) => { activeHomeworkId = v; }],
+  };
+  for (const [name, [get, set]] of Object.entries(sharedBindings)) {
+    const desc = Object.getOwnPropertyDescriptor(window, name);
+    if (!desc || desc.configurable) {
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, get, set });
+    }
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);

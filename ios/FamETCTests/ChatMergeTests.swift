@@ -352,4 +352,155 @@ final class ChatMergeTests: XCTestCase {
         XCTAssertEqual(requests, 2, "One initial fetch and one long poll, without a second active loop")
     }
 
+    // MARK: - School Day fast-path optimistic queue
+
+    private final class QueueMutations: ChatMutationService {
+        var onSend: (String, ChatReplyReference?, ChatSticker?, String, String?) async throws -> ChatMessage = { text, _, _, _, clientId in
+            ChatMessage(
+                id: "srv_\(clientId ?? UUID().uuidString)",
+                familyId: "f1",
+                senderType: "parent",
+                senderId: "u1",
+                postedByUserId: "u1",
+                text: text,
+                card: nil,
+                createdAt: "2026-10-14T10:00:00.000Z",
+                deleted: false,
+                deletedBy: nil,
+                flagged: false,
+                flagReason: nil,
+                flaggedBy: nil,
+                clientMessageId: clientId
+            )
+        }
+
+        func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage {
+            try await onSend(text, nil, nil, roomId, clientMessageId)
+        }
+
+        func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, replyTo: ChatReplyReference?, sticker: ChatSticker?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage {
+            try await onSend(text, replyTo, sticker, roomId, clientMessageId)
+        }
+
+        func deleteChatMessage(_ id: String, roomId: String) async throws -> ChatMessage { throw CancellationError() }
+        func flagChatMessage(_ id: String, reason: String, roomId: String) async throws -> ChatMessage { throw CancellationError() }
+        func performHermesNudgeAction(messageId: String, action: String) async throws -> (message: ChatMessage, followUps: [ChatMessage]) { throw CancellationError() }
+    }
+
+    func testOptimisticReconciliationByClientMessageIdAndServerId() async {
+        let mutations = QueueMutations()
+        let store = AppStore(chatMutationService: mutations)
+        store.me = User(id: "u1", email: "kate@example.com", name: "Kate", role: "parent")
+        store.family = Family(id: "f1", name: "Family", inviteCode: "ABC", parentIds: ["u1"], parents: [], kids: [], createdAt: "2026-01-01T00:00:00.000Z")
+
+        let reply = ChatReplyReference(messageId: "m0", senderName: "Leo", snippet: "Ready?")
+        let sticker = ChatSticker(id: "dancing-dino")
+        let settled = expectation(description: "Optimistic message settled")
+
+        mutations.onSend = { text, gotReply, gotSticker, _, clientId in
+            XCTAssertEqual(gotReply, reply)
+            XCTAssertEqual(gotSticker, sticker)
+            var m = self.msg("m_srv_1", text: text, at: "2026-10-14T10:00:01.000Z")
+            m.clientMessageId = clientId
+            m.replyTo = gotReply
+            m.sticker = gotSticker
+            settled.fulfill()
+            return m
+        }
+
+        let cid = store.enqueueChatMessage(text: "On my way", replyTo: reply, sticker: sticker)
+        XCTAssertEqual(store.optimisticMessages(in: familyRoomId).map(\.clientMessageId), [cid])
+        XCTAssertEqual(store.optimisticMessages(in: familyRoomId).first?.status, .sending)
+
+        await fulfillment(of: [settled], timeout: 1.0)
+        await Task.yield()
+
+        XCTAssertTrue(store.optimisticMessages(in: familyRoomId).isEmpty)
+        XCTAssertEqual(store.messages.map(\.id), ["m_srv_1"])
+        XCTAssertEqual(store.messages.first?.replyTo, reply)
+        XCTAssertEqual(store.messages.first?.sticker, sticker)
+    }
+
+    func testOutOfOrderPostAndPollDeduplicatesAndClearsOptimisticItem() async {
+        let mutations = QueueMutations()
+        let store = AppStore(chatMutationService: mutations)
+        store.me = User(id: "u1", email: "kate@example.com", name: "Kate", role: "parent")
+        store.family = Family(id: "f1", name: "Family", inviteCode: "ABC", parentIds: ["u1"], parents: [], kids: [], createdAt: "2026-01-01T00:00:00.000Z")
+
+        var continuation: CheckedContinuation<ChatMessage, Error>?
+        let started = expectation(description: "POST in flight")
+        mutations.onSend = { _, _, _, _, _ in
+            try await withCheckedThrowingContinuation { cont in
+                continuation = cont
+                started.fulfill()
+            }
+        }
+
+        let cid = store.enqueueChatMessage(text: "Hello")
+        await fulfillment(of: [started], timeout: 1.0)
+
+        // Poll delivers the confirmed server message BEFORE the POST returns.
+        var polled = msg("m_race", text: "Hello", at: "2026-10-14T10:00:02.000Z")
+        polled.clientMessageId = cid
+        store.mergeIncoming([polled], roomId: familyRoomId)
+        XCTAssertTrue(store.optimisticMessages(in: familyRoomId).isEmpty, "Poll carrying clientMessageId clears matching optimistic item")
+        XCTAssertEqual(store.messages.map(\.id), ["m_race"])
+
+        // Now the delayed POST finishes with the same server id.
+        continuation?.resume(returning: polled)
+        await Task.yield()
+        await Task.yield()
+
+        XCTAssertEqual(store.messages.map(\.id), ["m_race"], "Delayed POST must not duplicate polled message")
+        XCTAssertTrue(store.optimisticMessages(in: familyRoomId).isEmpty)
+    }
+
+    func testRapidBackToBackSendsWithFailedMiddleAndIsolatedRetry() async {
+        let mutations = QueueMutations()
+        let store = AppStore(chatMutationService: mutations)
+        store.me = User(id: "u1", email: "kate@example.com", name: "Kate", role: "parent")
+        store.family = Family(id: "f1", name: "Family", inviteCode: "ABC", parentIds: ["u1"], parents: [], kids: [], createdAt: "2026-01-01T00:00:00.000Z")
+
+        var failMiddleOnce = true
+        let thirdDone = expectation(description: "Third message delivered")
+        let retryDone = expectation(description: "Retried middle message delivered")
+
+        mutations.onSend = { text, _, _, _, clientId in
+            if text == "Second", failMiddleOnce {
+                failMiddleOnce = false
+                throw APIError.http(503, "Temporary error")
+            }
+            let seq = text == "First" ? "01" : (text == "Second" ? "02" : "03")
+            var m = self.msg("m_\(seq)", text: text, at: "2026-10-14T10:00:\(seq).000Z")
+            m.clientMessageId = clientId
+            if text == "Third" { thirdDone.fulfill() }
+            if text == "Second" && !failMiddleOnce { retryDone.fulfill() }
+            return m
+        }
+
+        let cid1 = store.enqueueChatMessage(text: "First")
+        let cid2 = store.enqueueChatMessage(text: "Second")
+        let cid3 = store.enqueueChatMessage(text: "Third")
+        XCTAssertNotEqual(cid1, cid2)
+        XCTAssertNotEqual(cid2, cid3)
+
+        await fulfillment(of: [thirdDone], timeout: 1.5)
+        await Task.yield()
+
+        // First and Third succeeded; only Second remains failed in optimistic list.
+        XCTAssertEqual(store.messages.map(\.text), ["First", "Third"])
+        let remainingOptimistic = store.optimisticMessages(in: familyRoomId)
+        XCTAssertEqual(remainingOptimistic.count, 1)
+        XCTAssertEqual(remainingOptimistic.first?.clientMessageId, cid2)
+        XCTAssertEqual(remainingOptimistic.first?.status, .failed)
+
+        // Retry only the failed middle message using its preserved clientMessageId.
+        store.retryChatMessage(roomId: familyRoomId, clientMessageId: cid2)
+        await fulfillment(of: [retryDone], timeout: 1.5)
+        await Task.yield()
+
+        XCTAssertTrue(store.optimisticMessages(in: familyRoomId).isEmpty)
+        XCTAssertEqual(store.messages.map(\.text), ["First", "Second", "Third"])
+    }
+
 }

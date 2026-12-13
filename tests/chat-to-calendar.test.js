@@ -27,10 +27,9 @@ test("native chat-to-calendar conversion is family-room-only and sends the messa
   assert.match(nativeChatSource, /canAddToCalendar: isFamilyRoom/);
   assert.match(nativeChatSource, /guard isFamilyRoom, !message\.deleted/);
   assert.match(nativeChatSource, /message\.card == nil/);
-  assert.match(nativeChatSource, /NewEventReq\(messageId: message\.id/);
-  assert.match(nativeChatSource, /sourceType: "chat"/);
-  assert.match(nativeChatSource, /sourceId: messageId/);
-  assert.match(nativeChatSource, /title: "Add to Calendar", systemImage: "calendar\.badge\.plus"/);
+  assert.match(nativeChatSource, /store\.pendingEventDraftFromChat = ChatEventDraft\(/);
+  assert.match(nativeChatSource, /sourceMessageId: message\.id/);
+  assert.match(nativeChatSource, /title: "Add to calendar", systemImage: "calendar\.badge\.plus"/);
   assert.match(nativeAPIClientSource, /func addFamilyEventResult\(/);
   assert.match(nativeAPIClientSource, /body\["sourceType"\] = sourceType/);
   assert.match(nativeAPIClientSource, /body\["sourceId"\] = sourceId/);

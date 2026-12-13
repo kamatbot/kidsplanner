@@ -1,19 +1,93 @@
 import Foundation
 import SwiftUI
 
-// TodayScreen  → Features/Today/TodayView.swift
-// ChatScreen   → Features/Chat/ChatView.swift
+// TodayScreen    → Features/Today/TodayView.swift
+// ChatScreen     → Features/Chat/ChatView.swift
 // CalendarScreen → Features/Calendar/CalendarView.swift
+// SchoolScreen   → Features/School/SchoolScreen.swift
+
+enum HomeworkDueBucket: String, CaseIterable, Equatable {
+    case overdue
+    case today
+    case tomorrow
+    case upcoming
+    case completed
+
+    var title: String {
+        switch self {
+        case .overdue: return "Overdue"
+        case .today: return "Today"
+        case .tomorrow: return "Tomorrow"
+        case .upcoming: return "Upcoming"
+        case .completed: return "Completed"
+        }
+    }
+}
+
+struct HomeworkSectionGroup: Equatable {
+    let bucket: HomeworkDueBucket
+    let items: [HomeworkItem]
+
+    static func == (lhs: HomeworkSectionGroup, rhs: HomeworkSectionGroup) -> Bool {
+        lhs.bucket == rhs.bucket && lhs.items.map(\.id) == rhs.items.map(\.id)
+    }
+}
+
+enum HomeworkGrouping {
+    static func bucket(for item: HomeworkItem, todayKey: String = Agenda.todayKey(), tomorrowKey: String = Agenda.dayKey(offset: 1)) -> HomeworkDueBucket {
+        if item.isDone { return .completed }
+        if item.dueDate < todayKey { return .overdue }
+        if item.dueDate == todayKey { return .today }
+        if item.dueDate == tomorrowKey { return .tomorrow }
+        return .upcoming
+    }
+
+    static func sections(
+        from items: [HomeworkItem],
+        showCompleted: Bool,
+        todayKey: String = Agenda.todayKey(),
+        tomorrowKey: String = Agenda.dayKey(offset: 1)
+    ) -> [HomeworkSectionGroup] {
+        let filtered = items.filter { $0.isDone == showCompleted }
+        let sorted = filtered.sorted { lhs, rhs in
+            if lhs.dueDate != rhs.dueDate { return lhs.dueDate < rhs.dueDate }
+            if (lhs.dueTime ?? "23:59") != (rhs.dueTime ?? "23:59") {
+                return (lhs.dueTime ?? "23:59") < (rhs.dueTime ?? "23:59")
+            }
+            let titleOrder = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
+            if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
+            return lhs.id < rhs.id
+        }
+        if showCompleted {
+            return sorted.isEmpty ? [] : [HomeworkSectionGroup(bucket: .completed, items: sorted)]
+        }
+        let buckets: [HomeworkDueBucket] = [.overdue, .today, .tomorrow, .upcoming]
+        return buckets.compactMap { b in
+            let matches = sorted.filter { bucket(for: $0, todayKey: todayKey, tomorrowKey: tomorrowKey) == b }
+            return matches.isEmpty ? nil : HomeworkSectionGroup(bucket: b, items: matches)
+        }
+    }
+}
 
 struct HomeworkScreen: View {
     @Environment(AppStore.self) private var store
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedKidID: String?
+    @State private var showCompleted = false
     @State private var selectedHomeworkID: String?
     @State private var compactHomeworkSelection: HomeworkSheetSelection?
-    /// A per-assignment draft survives model refreshes and temporary filter changes.
+    @State private var showAddHomework = false
+    /// Preserves per-assignment step drafts across model refreshes and filter changes.
     @State private var checklistDrafts: [String: String] = [:]
+    /// Per-assignment inline error + retry closure when a mutation fails.
+    @State private var mutationErrors: [String: HomeworkMutationFailure] = [:]
+
+    private struct HomeworkMutationFailure: Identifiable {
+        let id = UUID()
+        let message: String
+        let retry: () -> Void
+    }
 
     private var activeKidID: String? {
         guard store.isParent, let selectedKidID else { return nil }
@@ -32,22 +106,25 @@ struct HomeworkScreen: View {
         return store.homework.filter { $0.kidId == nil || $0.kidId == activeKidID }
     }
 
+    private var sections: [HomeworkSectionGroup] {
+        HomeworkGrouping.sections(from: visibleHomework, showCompleted: showCompleted)
+    }
+
     private var orderedHomework: [HomeworkItem] {
-        visibleHomework.sorted { lhs, rhs in
-            if lhs.isDone != rhs.isDone { return !lhs.isDone }
-            if lhs.dueDate != rhs.dueDate { return lhs.dueDate < rhs.dueDate }
-            if (lhs.dueTime ?? "23:59") != (rhs.dueTime ?? "23:59") {
-                return (lhs.dueTime ?? "23:59") < (rhs.dueTime ?? "23:59")
-            }
-            let titleOrder = lhs.title.localizedCaseInsensitiveCompare(rhs.title)
-            if titleOrder != .orderedSame { return titleOrder == .orderedAscending }
-            return lhs.id < rhs.id
-        }
+        sections.flatMap(\.items)
+    }
+
+    private var openCount: Int {
+        visibleHomework.filter { !$0.isDone }.count
+    }
+
+    private var completedCount: Int {
+        visibleHomework.filter(\.isDone).count
     }
 
     private var selectedHomework: HomeworkItem? {
         guard let selectedHomeworkID else { return nil }
-        return orderedHomework.first { $0.id == selectedHomeworkID }
+        return store.homework.first { $0.id == selectedHomeworkID }
     }
 
     var body: some View {
@@ -71,10 +148,27 @@ struct HomeworkScreen: View {
             guard let selectedKidID, !kidIDs.contains(selectedKidID) else { return }
             self.selectedKidID = nil
         }
+        .onChange(of: store.me?.id) { _, _ in
+            mutationErrors = [:]
+            checklistDrafts = [:]
+            selectedKidID = nil
+            showCompleted = false
+        }
+        .sheet(isPresented: $showAddHomework) {
+            AddHomeworkSheet(defaultKidID: activeKidID)
+        }
         .sheet(item: $compactHomeworkSelection) { selection in
-            HomeworkCompactDetailSheet(
-                selection: selection,
-                draftStep: draftBinding(for: selection.id)
+            HomeworkAssignmentDetailSheet(
+                homeworkID: selection.id,
+                draftStep: draftBinding(for: selection.id),
+                onScheduledStudyTime: { draft in
+                    store.pendingEventDraftFromChat = draft
+                    store.pendingCalendarDayKey = draft.date ?? Agenda.todayKey()
+                    store.pendingTab = .calendar
+                },
+                onSharedToChat: {
+                    store.pendingTab = .chat
+                }
             )
         }
     }
@@ -84,11 +178,11 @@ struct HomeworkScreen: View {
             header
                 .padding(.horizontal, Space.xxl)
                 .padding(.vertical, Space.xl)
-            Divider()
+            Divider().overlay(Palette.sdRule)
             GeometryReader { proxy in
                 HStack(spacing: 0) {
                     homeworkQueue.frame(width: queueWidth(for: proxy.size.width))
-                    Divider()
+                    Divider().overlay(Palette.sdRule)
                     detailPane.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -99,47 +193,45 @@ struct HomeworkScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Space.lg) {
                 header
-                homeworkRingSummaries
-                if store.isParent, !store.kids.isEmpty {
-                    HomeworkKidFilter(kids: store.kids, selectedKidID: $selectedKidID)
-                }
+                filterBar
                 listHeading
                 homeworkLoadNotice
-                if orderedHomework.isEmpty {
+                if sections.isEmpty {
                     if store.isLoadingHomework && store.homework.isEmpty {
                         HomeworkLoadingState()
                     } else if store.homeworkError == nil || !store.homework.isEmpty {
                         HomeworkEmptyState(
                             isParent: store.isParent,
                             selectedKidName: selectedKidName,
+                            showCompleted: showCompleted,
                             hasAnyHomework: !store.homework.isEmpty
                         )
                     }
                 } else {
-                    // Grouped by due date under serif day headings (soft layout).
-                    let sections = compactSections
                     LazyVStack(alignment: .leading, spacing: Space.sm) {
-                        ForEach(sections, id: \.key) { section in
-                            Text(section.title)
-                                .font(Theme.display(19, weight: .bold, relativeTo: .title3))
-                                .foregroundStyle(section.key == "overdue" ? Palette.frDanger : Palette.frInk)
-                                .padding(.top, section.key == sections.first?.key ? 0 : Space.sm)
-                                .accessibilityAddTraits(.isHeader)
+                        ForEach(sections, id: \.bucket) { section in
+                            sectionHeader(section)
                             ForEach(section.items) { item in
-                                HomeworkCompactRow(
-                                    item: item,
-                                    kidName: kidName(for: item),
-                                    canMutate: !store.isParent,
-                                    isMutating: store.homeworkMutationIDs.contains(item.id),
-                                    onOpen: {
-                                        Haptics.selection()
-                                        compactHomeworkSelection = HomeworkSheetSelection(
-                                            id: item.id,
-                                            kidName: kidName(for: item)
-                                        )
-                                    },
-                                    onToggle: store.isParent ? nil : { setCompletion(for: item) }
-                                )
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    HomeworkCompactRow(
+                                        item: item,
+                                        kidName: kidName(for: item),
+                                        kid: kid(for: item),
+                                        canMutate: store.canChangeHomeworkProgress(item),
+                                        isMutating: store.homeworkMutationIDs.contains(item.id),
+                                        onOpen: {
+                                            Haptics.selection()
+                                            compactHomeworkSelection = HomeworkSheetSelection(
+                                                id: item.id,
+                                                kidName: kidName(for: item)
+                                            )
+                                        },
+                                        onToggle: store.canChangeHomeworkProgress(item) ? { setCompletion(for: item) } : nil
+                                    )
+                                    if let failure = mutationErrors[item.id] {
+                                        inlineMutationError(failure)
+                                    }
+                                }
                             }
                         }
                     }
@@ -157,46 +249,57 @@ struct HomeworkScreen: View {
     private var homeworkQueue: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: Space.md) {
-                homeworkRingSummaries
+                filterBar
                 listHeading
-                if store.isParent, !store.kids.isEmpty {
-                    HomeworkKidFilter(kids: store.kids, selectedKidID: $selectedKidID)
-                }
             }
             .padding(Space.lg)
-            Divider()
+            Divider().overlay(Palette.sdRule)
             ScrollView {
                 VStack(spacing: 0) {
                     homeworkLoadNotice
                         .padding(.horizontal, Space.lg)
                         .padding(.top, Space.md)
-                    if orderedHomework.isEmpty {
+                    if sections.isEmpty {
                         if store.isLoadingHomework && store.homework.isEmpty {
                             HomeworkLoadingState().padding(Space.lg)
                         } else if store.homeworkError == nil || !store.homework.isEmpty {
                             HomeworkEmptyState(
                                 isParent: store.isParent,
                                 selectedKidName: selectedKidName,
+                                showCompleted: showCompleted,
                                 hasAnyHomework: !store.homework.isEmpty,
                                 usesCard: false
                             )
                             .padding(Space.lg)
                         }
                     } else {
-                        LazyVStack(spacing: 1) {
-                            ForEach(orderedHomework) { item in
-                                HomeworkQueueRow(
-                                    item: item,
-                                    kidName: kidName(for: item),
-                                    canMutate: !store.isParent,
-                                    isSelected: selectedHomeworkID == item.id,
-                                    isMutating: store.homeworkMutationIDs.contains(item.id),
-                                    onSelect: {
-                                        Haptics.selection()
-                                        selectedHomeworkID = item.id
-                                    },
-                                    onToggle: store.isParent ? nil : { setCompletion(for: item) }
-                                )
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(sections, id: \.bucket) { section in
+                                sectionHeader(section)
+                                    .padding(.horizontal, Space.lg)
+                                    .padding(.top, Space.md)
+                                    .padding(.bottom, Space.xs)
+                                ForEach(section.items) { item in
+                                    VStack(alignment: .leading, spacing: Space.xs) {
+                                        HomeworkQueueRow(
+                                            item: item,
+                                            kidName: kidName(for: item),
+                                            kid: kid(for: item),
+                                            canMutate: store.canChangeHomeworkProgress(item),
+                                            isSelected: selectedHomeworkID == item.id,
+                                            isMutating: store.homeworkMutationIDs.contains(item.id),
+                                            onSelect: {
+                                                Haptics.selection()
+                                                selectedHomeworkID = item.id
+                                            },
+                                            onToggle: store.canChangeHomeworkProgress(item) ? { setCompletion(for: item) } : nil
+                                        )
+                                        if let failure = mutationErrors[item.id] {
+                                            inlineMutationError(failure)
+                                                .padding(.horizontal, Space.lg)
+                                        }
+                                    }
+                                }
                             }
                         }
                         .padding(.vertical, Space.sm)
@@ -206,7 +309,7 @@ struct HomeworkScreen: View {
             .scrollIndicators(.hidden)
             .refreshable { await store.refreshDashboard() }
         }
-        .background(Palette.panel.opacity(0.55))
+        .background(Palette.sdCard.opacity(0.65))
     }
 
     @ViewBuilder
@@ -215,7 +318,15 @@ struct HomeworkScreen: View {
             HomeworkAssignmentDetail(
                 item: item,
                 kidName: kidName(for: item),
-                draftStep: draftBinding(for: item.id)
+                draftStep: draftBinding(for: item.id),
+                onScheduledStudyTime: { draft in
+                    store.pendingEventDraftFromChat = draft
+                    store.pendingCalendarDayKey = draft.date ?? Agenda.todayKey()
+                    store.pendingTab = .calendar
+                },
+                onSharedToChat: {
+                    store.pendingTab = .chat
+                }
             )
             .id(item.id)
         } else if store.isLoadingHomework && store.homework.isEmpty {
@@ -226,56 +337,94 @@ struct HomeworkScreen: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: Space.md) {
+        HStack(alignment: .center, spacing: Space.md) {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text("Homework").font(Typography.largeTitle).foregroundStyle(Palette.text)
+                Text("Homework")
+                    .font(Typography.largeTitle)
+                    .foregroundStyle(Palette.sdInk)
                     .accessibilityAddTraits(.isHeader)
                 Text(store.isParent
-                     ? "See what is due and monitor progress."
-                     : "Start with the smallest useful step, then keep moving.")
+                     ? "Track due dates and help plan the next step."
+                     : "Work through one step at a time.")
                     .font(Typography.body)
-                    .foregroundStyle(Palette.textSecond)
+                    .foregroundStyle(Palette.sdMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .layoutPriority(1)
             Spacer(minLength: Space.sm)
-            Image(systemName: "book.closed.fill")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Palette.frYouInk)
-                .frame(width: 48, height: 48)
-                .background(Palette.frCard, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.frRule, lineWidth: 1))
-                .cardShadow()
-                .accessibilityHidden(true)
-        }
-    }
-
-    private struct HomeworkSection {
-        let key: String
-        let title: String
-        let items: [HomeworkItem]
-    }
-
-    /// `orderedHomework` already puts open work first by due date and done work
-    /// last, so sections come out as Overdue, Today, Tomorrow, later days, Done.
-    private var compactSections: [HomeworkSection] {
-        let today = Agenda.todayKey()
-        var order: [String] = []
-        var groups: [String: [HomeworkItem]] = [:]
-        for item in orderedHomework {
-            let key = item.isDone ? "done" : (item.dueDate < today ? "overdue" : item.dueDate)
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(item)
-        }
-        return order.map { key in
-            let title: String
-            switch key {
-            case "done": title = "Done"
-            case "overdue": title = "Overdue"
-            default: title = Agenda.dayLabel(key)
+            Button {
+                Haptics.selection()
+                showAddHomework = true
+            } label: {
+                Label("Add", systemImage: "plus")
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdAction)
+                    .padding(.horizontal, Space.md)
+                    .frame(minHeight: 44)
+                    .background(Palette.sdWash, in: Capsule())
             }
-            return HomeworkSection(key: key, title: title, items: groups[key] ?? [])
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Add homework")
+            .accessibilityIdentifier("homework.add")
         }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Space.sm) {
+                if store.isParent, !store.kids.isEmpty {
+                    HomeworkFilterChip(title: "Everyone", isSelected: selectedKidID == nil) {
+                        Haptics.selection()
+                        selectedKidID = nil
+                    }
+                    ForEach(store.kids) { kid in
+                        HomeworkFilterChip(title: kid.name, isSelected: selectedKidID == kid.id, kid: kid) {
+                            Haptics.selection()
+                            selectedKidID = kid.id
+                        }
+                    }
+                }
+                Button {
+                    Haptics.selection()
+                    showCompleted.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: showCompleted ? "checkmark.circle.fill" : "checkmark.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(showCompleted ? "Completed (\(completedCount))" : "Completed")
+                    }
+                    .font(Typography.label.weight(.semibold))
+                    .foregroundStyle(showCompleted ? Palette.sdOnViolet : Palette.sdMuted)
+                    .padding(.horizontal, Space.md)
+                    .frame(minHeight: 44)
+                    .background(showCompleted ? Palette.sdViolet : Palette.sdCard, in: Capsule())
+                    .overlay(Capsule().strokeBorder(showCompleted ? Color.clear : Palette.sdRule, lineWidth: 1))
+                }
+                .buttonStyle(PressableStyle(scale: 0.98))
+                .accessibilityLabel(showCompleted ? "Showing completed homework" : "Show completed homework")
+                .accessibilityAddTraits(showCompleted ? .isSelected : [])
+                .accessibilityIdentifier("homework.filter.completed")
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func sectionHeader(_ section: HomeworkSectionGroup) -> some View {
+        HStack(spacing: Space.sm) {
+            Text(section.bucket.title)
+                .font(Theme.display(19, weight: .bold, relativeTo: .title3))
+                .foregroundStyle(section.bucket == .overdue ? Palette.frDanger : Palette.sdInk)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(section.items.count)")
+                .font(Typography.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(section.bucket == .overdue ? Palette.frDanger : Palette.sdMuted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(section.bucket == .overdue ? Palette.frDangerSoft : Palette.sdCard2, in: Capsule())
+        }
+        .padding(.top, Space.xs)
     }
 
     private var listHeading: some View {
@@ -283,21 +432,19 @@ struct HomeworkScreen: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.xs))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.sm))
         return layout {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(store.isParent ? "Assignments" : "Your list")
-                    .font(Typography.sectionTitle)
-                    .foregroundStyle(Palette.frInk)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(orderedHomework.filter { !$0.isDone }.count) open")
-                    .font(Typography.caption)
-                    .foregroundStyle(Palette.textSecond)
-            }
+            Text(showCompleted ? "Finished work" : (store.isParent ? "Open assignments" : "Your list"))
+                .font(Typography.sectionTitle)
+                .foregroundStyle(Palette.sdInk)
+                .accessibilityAddTraits(.isHeader)
             if !dynamicTypeSize.isAccessibilitySize {
                 Spacer(minLength: Space.sm)
             }
-            Text(orderedHomework.count == 1 ? "1 assignment" : "\(orderedHomework.count) assignments")
-                .font(Typography.caption)
-                .foregroundStyle(Palette.textSecond)
+            Text(showCompleted
+                 ? "\(completedCount) completed"
+                 : "\(openCount) open")
+                .font(Typography.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.sdMuted)
         }
     }
 
@@ -315,13 +462,29 @@ struct HomeworkScreen: View {
         }
     }
 
+    private func inlineMutationError(_ failure: HomeworkMutationFailure) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.frDanger)
+            Text(failure.message)
+                .font(Typography.caption)
+                .foregroundStyle(Palette.sdInk)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.xs)
+            Button("Retry", action: failure.retry)
+                .font(Typography.caption.weight(.semibold))
+                .foregroundStyle(Palette.sdAction)
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .padding(.horizontal, Space.md)
+        .background(Palette.frDangerSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+    }
+
     private func queueWidth(for width: CGFloat) -> CGFloat {
         min(440, max(340, width * 0.38))
     }
 
-    /// A regular size class can still be a narrow Split View window. Keep the
-    /// queue, detail pane, and their gutter usable before choosing the two-pane
-    /// workspace rather than reserving 330 points for a cramped queue.
     private func canUseRegularWorkspace(availableWidth: CGFloat) -> Bool {
         horizontalSizeClass == .regular
             && !dynamicTypeSize.isAccessibilitySize
@@ -337,45 +500,9 @@ struct HomeworkScreen: View {
         reconcileSelection()
     }
 
-    @ViewBuilder
-    private var homeworkRingSummaries: some View {
-        if !store.isLoadingHomework && store.homeworkError == nil {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: Space.sm)], spacing: Space.sm) {
-                ForEach(store.kids.filter { store.isParent || $0.id == store.me?.kidId }) { kid in
-                    let progress = FamilyRingsMath.homework(kidID: kid.id, items: store.homework, today: Agenda.todayKey())
-                    Button {
-                        selectedKidID = kid.id
-                        selectedHomeworkID = nil
-                        reconcileSelection()
-                    } label: {
-                        HStack(spacing: Space.sm) {
-                            FamilyRing(style: .kid, diameter: 44, metrics: [
-                                RingMetric(id: "homework", value: progress.total > 0 ? progress.done : 1, total: max(progress.total, 1),
-                                           color: Palette.frHw, label: "Homework")
-                            ])
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(kid.name).font(Typography.caption.weight(.semibold))
-                                Text("\(progress.left) left").font(Typography.itemTitle).monospacedDigit()
-                            }
-                            .foregroundStyle(Palette.frHwInk)
-                            .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .padding(Space.sm)
-                        .background(Palette.frHwSoft, in: RoundedRectangle(cornerRadius: Radius.field))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(kid.name), \(progress.left) homework left this week")
-                    .accessibilityIdentifier("homework.ring.\(kid.id)")
-                }
-            }
-        }
-    }
-
     private func reconcileSelection() {
         if let selectedHomeworkID, orderedHomework.contains(where: { $0.id == selectedHomeworkID }) { return }
-        selectedHomeworkID = orderedHomework.first(where: { !$0.isDone })?.id ?? orderedHomework.first?.id
+        selectedHomeworkID = orderedHomework.first?.id
     }
 
     private func draftBinding(for homeworkID: String) -> Binding<String> {
@@ -385,6 +512,11 @@ struct HomeworkScreen: View {
         )
     }
 
+    private func kid(for item: HomeworkItem) -> Kid? {
+        guard let kidID = item.kidId else { return nil }
+        return store.kids.first { $0.id == kidID }
+    }
+
     private func kidName(for item: HomeworkItem) -> String? {
         guard store.isParent else { return nil }
         guard let kidID = item.kidId else { return "Family" }
@@ -392,8 +524,24 @@ struct HomeworkScreen: View {
     }
 
     private func setCompletion(for item: HomeworkItem) {
-        Haptics.selection()
-        Task { await store.setHomeworkStatus(item, status: item.isDone ? "todo" : "done") }
+        guard store.canChangeHomeworkProgress(item) else { return }
+        let targetStatus = item.isDone ? "todo" : "done"
+        mutationErrors[item.id] = nil
+        if targetStatus == "todo" { Haptics.selection() }
+        Task {
+            let ok = await store.setHomeworkStatus(item, status: targetStatus)
+            if ok {
+                if targetStatus == "done" {
+                    Haptics.notify(.success)
+                }
+            } else {
+                Haptics.notify(.error)
+                mutationErrors[item.id] = HomeworkMutationFailure(
+                    message: store.homeworkError ?? "Couldn't update assignment.",
+                    retry: { setCompletion(for: item) }
+                )
+            }
+        }
     }
 }
 
@@ -402,14 +550,27 @@ private struct HomeworkSheetSelection: Identifiable {
     let kidName: String?
 }
 
-private struct HomeworkCompactDetailSheet: View {
+struct HomeworkAssignmentDetailSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    let selection: HomeworkSheetSelection
-    @Binding var draftStep: String
+    let homeworkID: String
+    var draftStep: Binding<String>? = nil
+    var onScheduledStudyTime: ((ChatEventDraft) -> Void)? = nil
+    var onSharedToChat: (() -> Void)? = nil
+    @State private var localDraftStep = ""
 
     private var item: HomeworkItem? {
-        store.homework.first { $0.id == selection.id }
+        store.homework.first { $0.id == homeworkID }
+    }
+
+    private var kidName: String? {
+        guard let item, store.isParent else { return nil }
+        guard let kidID = item.kidId else { return "Family" }
+        return store.kids.first(where: { $0.id == kidID })?.name ?? "Family"
+    }
+
+    private var effectiveDraft: Binding<String> {
+        draftStep ?? $localDraftStep
     }
 
     var body: some View {
@@ -418,8 +579,16 @@ private struct HomeworkCompactDetailSheet: View {
                 if let item {
                     HomeworkAssignmentDetail(
                         item: item,
-                        kidName: selection.kidName,
-                        draftStep: $draftStep
+                        kidName: kidName,
+                        draftStep: effectiveDraft,
+                        onScheduledStudyTime: { draft in
+                            dismiss()
+                            onScheduledStudyTime?(draft)
+                        },
+                        onSharedToChat: {
+                            dismiss()
+                            onSharedToChat?()
+                        }
                     )
                 } else {
                     HomeworkDetailEmptyState()
@@ -431,34 +600,11 @@ private struct HomeworkCompactDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .frame(minHeight: 44)
                 }
             }
         }
         .presentationDetents([.large])
-    }
-}
-
-private struct HomeworkKidFilter: View {
-    let kids: [Kid]
-    @Binding var selectedKidID: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            ScrollView(.horizontal) {
-                HStack(spacing: Space.sm) {
-                    HomeworkFilterChip(title: "All kids", isSelected: selectedKidID == nil) { selectedKidID = nil }
-                    ForEach(kids) { kid in
-                        HomeworkFilterChip(title: kid.name, isSelected: selectedKidID == kid.id, kid: kid) {
-                            selectedKidID = kid.id
-                        }
-                    }
-                }
-                .padding(.vertical, 1)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filter by child")
     }
 }
 
@@ -471,16 +617,16 @@ private struct HomeworkFilterChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.xs) {
-                if let kid { KidProfileAvatar(kid: kid, size: 24) }
+                if let kid { KidProfileAvatar(kid: kid, size: 22) }
                 if isSelected { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
                 Text(title).lineLimit(1)
             }
             .font(Typography.label.weight(.semibold))
-            .foregroundStyle(isSelected ? Palette.frYouInk : Palette.frInk2)
+            .foregroundStyle(isSelected ? Palette.sdAction : Palette.sdMuted)
             .padding(.horizontal, Space.md)
             .frame(minHeight: 44)
-            .background(isSelected ? Palette.frYouSoft : Palette.frCard, in: Capsule())
-            .overlay(Capsule().strokeBorder(isSelected ? Palette.frYou : Palette.frRule, lineWidth: isSelected ? 1.5 : 1))
+            .background(isSelected ? Palette.sdWash : Palette.sdCard, in: Capsule())
+            .overlay(Capsule().strokeBorder(isSelected ? Palette.sdViolet : Palette.sdRule, lineWidth: isSelected ? 1.5 : 1))
         }
         .buttonStyle(PressableStyle(scale: 0.98))
         .accessibilityLabel("Show homework for \(title)")
@@ -491,6 +637,7 @@ private struct HomeworkFilterChip: View {
 private struct HomeworkQueueRow: View {
     let item: HomeworkItem
     let kidName: String?
+    let kid: Kid?
     let canMutate: Bool
     let isSelected: Bool
     let isMutating: Bool
@@ -500,7 +647,7 @@ private struct HomeworkQueueRow: View {
     private var dueState: HomeworkDueState { HomeworkDueState(item: item, todayKey: Agenda.todayKey()) }
     private var checklistSummary: String {
         guard !item.checklistItems.isEmpty else { return "No steps planned" }
-        return "\(item.completedChecklistCount) of \(item.checklistItems.count) steps complete"
+        return "\(item.completedChecklistCount) of \(item.checklistItems.count) steps"
     }
 
     var body: some View {
@@ -509,49 +656,50 @@ private struct HomeworkQueueRow: View {
                 HomeworkCompletionButton(item: item, isMutating: isMutating, action: onToggle)
             }
             Button(action: onSelect) {
-                VStack(alignment: .leading, spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Text(item.title)
                             .font(Typography.cardTitle)
-                            .foregroundStyle(item.isDone ? Palette.textSecond : Palette.text)
-                            .strikethrough(item.isDone, color: Palette.textSecond)
+                            .foregroundStyle(item.isDone ? Palette.sdMuted : Palette.sdInk)
+                            .strikethrough(item.isDone, color: Palette.sdMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(isSelected ? Palette.accent : Palette.textSecond)
+                            .foregroundStyle(isSelected ? Palette.sdAction : Palette.sdSubtle)
                             .accessibilityHidden(true)
                     }
-                    if let subject = HomeworkCopy.nonEmpty(item.subject) {
-                        Text(subject).font(Typography.caption).foregroundStyle(Palette.textSecond)
-                    }
-                    Label(dueState.detail, systemImage: dueState.systemImage)
-                        .font(Typography.caption.weight(.semibold))
-                        .foregroundStyle(item.isDone ? Palette.textSecond : dueState.color)
+                    Text(HomeworkRowMeta.subtitle(item: item, kidName: kidName, dueState: dueState))
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.sdMuted)
+                        .lineLimit(2)
                     HStack(spacing: Space.sm) {
-                        HomeworkStatusLabel(status: item.status)
-                        if let kidName {
-                            Label(kidName, systemImage: "person.fill")
-                                .font(Typography.caption).foregroundStyle(Palette.textSecond)
+                        if let kid {
+                            KidProfileAvatar(kid: kid, size: 18)
                         }
+                        Label(dueState.shortLabel, systemImage: dueState.systemImage)
+                            .font(Typography.caption.weight(.semibold))
+                            .foregroundStyle(item.isDone ? Palette.sdMuted : dueState.color)
+                        HomeworkStatusLabel(status: item.status)
+                        Text(checklistSummary)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.sdMuted)
                     }
-                    Text(checklistSummary).font(Typography.caption).foregroundStyle(Palette.textSecond)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(item.title)
-            .accessibilityValue([HomeworkCopy.status(item.status), dueState.detail, checklistSummary, kidName]
-                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel(HomeworkRowMeta.accessibilityLabel(item: item, kidName: kidName, dueState: dueState))
+            .accessibilityValue([HomeworkCopy.status(item.status), checklistSummary].joined(separator: ", "))
             .accessibilityHint("Shows this assignment while keeping the queue available")
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
         .padding(.horizontal, Space.lg)
         .padding(.vertical, Space.md)
-        .background(isSelected ? Palette.accentSoft : Color.clear)
+        .background(isSelected ? Palette.sdWash : Color.clear)
         .overlay(alignment: .leading) {
-            Rectangle().fill(isSelected ? Palette.accent : Color.clear).frame(width: 3)
+            Rectangle().fill(isSelected ? Palette.sdViolet : Color.clear).frame(width: 3)
         }
         .opacity(item.isDone ? 0.8 : 1)
     }
@@ -560,6 +708,7 @@ private struct HomeworkQueueRow: View {
 private struct HomeworkCompactRow: View {
     let item: HomeworkItem
     let kidName: String?
+    let kid: Kid?
     let canMutate: Bool
     let isMutating: Bool
     let onOpen: () -> Void
@@ -568,7 +717,7 @@ private struct HomeworkCompactRow: View {
     private var dueState: HomeworkDueState { HomeworkDueState(item: item, todayKey: Agenda.todayKey()) }
     private var checklistSummary: String {
         guard !item.checklistItems.isEmpty else { return "No steps planned" }
-        return "\(item.completedChecklistCount) of \(item.checklistItems.count) steps complete"
+        return "\(item.completedChecklistCount) of \(item.checklistItems.count) steps"
     }
 
     var body: some View {
@@ -579,32 +728,30 @@ private struct HomeworkCompactRow: View {
                 }
                 Button(action: onOpen) {
                     HStack(alignment: .top, spacing: Space.sm) {
-                        VStack(alignment: .leading, spacing: Space.sm) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
                             Text(item.title)
                                 .font(Typography.cardTitle)
-                                .foregroundStyle(item.isDone ? Palette.textSecond : Palette.text)
-                                .strikethrough(item.isDone, color: Palette.textSecond)
+                                .foregroundStyle(item.isDone ? Palette.sdMuted : Palette.sdInk)
+                                .strikethrough(item.isDone, color: Palette.sdMuted)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if let subject = HomeworkCopy.nonEmpty(item.subject) {
-                                Text(subject).font(Typography.caption).foregroundStyle(Palette.textSecond)
-                            }
-                            Label(dueState.detail, systemImage: dueState.systemImage)
-                                .font(Typography.caption.weight(.semibold))
-                                .foregroundStyle(item.isDone ? Palette.textSecond : dueState.color)
+                            Text(HomeworkRowMeta.subtitle(item: item, kidName: kidName, dueState: dueState))
+                                .font(Typography.caption)
+                                .foregroundStyle(Palette.sdMuted)
+                                .lineLimit(2)
                             HStack(spacing: Space.sm) {
-                                HomeworkStatusLabel(status: item.status)
-                                if let kidName {
-                                    Label(kidName, systemImage: "person.fill")
-                                        .font(Typography.caption).foregroundStyle(Palette.textSecond)
+                                if let kid {
+                                    KidProfileAvatar(kid: kid, size: 20)
                                 }
+                                Label(dueState.shortLabel, systemImage: dueState.systemImage)
+                                    .font(Typography.caption.weight(.semibold))
+                                    .foregroundStyle(item.isDone ? Palette.sdMuted : dueState.color)
+                                HomeworkStatusLabel(status: item.status)
                             }
-                            Text(checklistSummary)
-                                .font(Typography.caption).foregroundStyle(Palette.textSecond)
                             if let nextStep = item.firstIncompleteChecklistItem {
                                 Text("Next step: \(nextStep.text)")
-                                    .font(Typography.body.weight(.semibold))
-                                    .foregroundStyle(Palette.text)
+                                    .font(Typography.caption.weight(.semibold))
+                                    .foregroundStyle(Palette.sdInk)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -612,7 +759,7 @@ private struct HomeworkCompactRow: View {
                         .multilineTextAlignment(.leading)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Palette.textSecond)
+                            .foregroundStyle(Palette.sdSubtle)
                             .frame(minHeight: 44)
                             .accessibilityHidden(true)
                     }
@@ -620,13 +767,30 @@ private struct HomeworkCompactRow: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(item.title)
-                .accessibilityValue([HomeworkCopy.status(item.status), dueState.detail, checklistSummary, kidName]
-                    .compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel(HomeworkRowMeta.accessibilityLabel(item: item, kidName: kidName, dueState: dueState))
+                .accessibilityValue([HomeworkCopy.status(item.status), checklistSummary].joined(separator: ", "))
                 .accessibilityHint(canMutate ? "Opens assignment details and planning controls" : "Opens read-only assignment details")
             }
         }
         .opacity(item.isDone ? 0.78 : 1)
+    }
+}
+
+private enum HomeworkRowMeta {
+    static func subtitle(item: HomeworkItem, kidName: String?, dueState: HomeworkDueState) -> String {
+        let subject = HomeworkCopy.nonEmpty(item.subject) ?? "Homework"
+        let source = HomeworkCopy.sourceLabel(for: item)
+        return [kidName, subject, source, dueState.shortLabel]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    static func accessibilityLabel(item: HomeworkItem, kidName: String?, dueState: HomeworkDueState) -> String {
+        let subject = HomeworkCopy.nonEmpty(item.subject) ?? "Homework"
+        let source = HomeworkCopy.sourceLabel(for: item)
+        return [item.title, kidName, subject, source, dueState.fullSpokenDue]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 }
 
@@ -641,11 +805,11 @@ private struct HomeworkCompletionButton: View {
                 if isMutating {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(Palette.accent)
+                        .tint(Palette.sdViolet)
                 } else {
                     Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 27, weight: .semibold))
-                        .foregroundStyle(item.isDone ? Palette.accent : Palette.textSecond)
+                        .foregroundStyle(item.isDone ? Palette.sdPlanInk : Palette.sdMuted)
                 }
             }
             .frame(width: 44, height: 44)
@@ -666,63 +830,98 @@ private struct HomeworkAssignmentDetail: View {
     let item: HomeworkItem
     let kidName: String?
     @Binding var draftStep: String
+    var onScheduledStudyTime: ((ChatEventDraft) -> Void)? = nil
+    var onSharedToChat: (() -> Void)? = nil
+
     @State private var showingStartHelp = false
+    @State private var detailError: String?
+    @State private var retryAction: (() -> Void)?
+    @State private var sharedConfirmation = false
 
     private var dueState: HomeworkDueState { HomeworkDueState(item: item, todayKey: Agenda.todayKey()) }
     private var isMutating: Bool { store.homeworkMutationIDs.contains(item.id) }
+    private var canMutate: Bool { store.canChangeHomeworkProgress(item) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.xxl) {
+            VStack(alignment: .leading, spacing: Space.xl) {
                 context
-                nextStep
+                schoolInstructionsFirst
                 checklist
-                if !store.isParent {
+                if canMutate {
                     if !item.isDone { helpMeStartButton }
                     assignmentActions
+                } else if store.isParent {
+                    Text(item.isDone
+                         ? "\(kidName ?? "The student") marked this assignment done."
+                         : "Only \(kidName ?? "the student") can mark this done. You can help plan study time or share it in chat.")
+                        .font(Typography.body)
+                        .foregroundStyle(Palette.sdMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                if let detailError {
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.frDanger)
+                        Text(detailError)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.sdInk)
+                        Spacer()
+                        if let retryAction {
+                            Button("Retry", action: retryAction)
+                                .font(Typography.caption.weight(.semibold))
+                                .foregroundStyle(Palette.sdAction)
+                                .frame(minHeight: 44)
+                        }
+                    }
+                    .padding(Space.md)
+                    .background(Palette.frDangerSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                }
+                planningAndShareActions
             }
-            .padding(Space.xxl)
+            .padding(Space.xl)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.hidden)
-        .background(Palette.bg)
+        .background(Palette.sdPaper)
         .sheet(isPresented: $showingStartHelp) {
             HomeworkStartSheet(item: item)
         }
     }
 
     private var context: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
-            MicroLabel(text: "Selected assignment")
-            Text(item.title).font(Typography.title).foregroundStyle(Palette.text)
-                .fixedSize(horizontal: false, vertical: true)
-            if let subject = HomeworkCopy.nonEmpty(item.subject) {
-                Text(subject).font(Typography.body).foregroundStyle(Palette.textSecond)
-            }
-            if let notes = HomeworkCopy.nonEmpty(item.notes) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    MicroLabel(text: "Instructions")
-                    Text(notes)
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.text)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                if let kidName {
+                    Text(kidName)
+                        .font(Typography.label.weight(.semibold))
+                        .foregroundStyle(Palette.sdAction)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Instructions")
-                .accessibilityValue(notes)
+                if let subject = HomeworkCopy.nonEmpty(item.subject) {
+                    Text(subject)
+                        .font(Typography.label.weight(.semibold))
+                        .foregroundStyle(Palette.sdMuted)
+                }
+                Text(HomeworkCopy.sourceLabel(for: item))
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.sdMuted)
             }
+            Text(item.title)
+                .font(Typography.title)
+                .foregroundStyle(Palette.sdInk)
+                .fixedSize(horizontal: false, vertical: true)
+
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Space.md) { contextLabels }
                 VStack(alignment: .leading, spacing: Space.sm) { contextLabels }
             }
             if isMutating {
                 HStack(spacing: Space.sm) {
-                    ProgressView().controlSize(.small).tint(Palette.accent)
+                    ProgressView().controlSize(.small).tint(Palette.sdViolet)
                     Text("Saving changes…")
                         .font(Typography.caption)
-                        .foregroundStyle(Palette.textSecond)
+                        .foregroundStyle(Palette.sdMuted)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Saving assignment changes")
@@ -730,88 +929,86 @@ private struct HomeworkAssignmentDetail: View {
         }
     }
 
+    /// School instructions / assignment text appears FIRST above steps and planning controls.
+    @ViewBuilder
+    private var schoolInstructionsFirst: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            MicroLabel(text: "Assignment details")
+            if let notes = HomeworkCopy.nonEmpty(item.notes) {
+                Text(notes)
+                    .font(Typography.body)
+                    .foregroundStyle(Palette.sdInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("No extra school instructions were included.")
+                    .font(Typography.body)
+                    .foregroundStyle(Palette.sdMuted)
+            }
+        }
+        .padding(Space.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private var contextLabels: some View {
         Label(dueState.detail, systemImage: dueState.systemImage)
             .font(Typography.label.weight(.semibold))
-            .foregroundStyle(item.isDone ? Palette.textSecond : dueState.color)
+            .foregroundStyle(item.isDone ? Palette.sdMuted : dueState.color)
+            .accessibilityLabel(dueState.fullSpokenDue)
         HomeworkStatusLabel(status: item.status)
         if let effortMin = item.effortMin, effortMin > 0 {
             Label(HomeworkCopy.effort(effortMin), systemImage: "hourglass")
-                .font(Typography.label).foregroundStyle(Palette.textSecond)
+                .font(Typography.label)
+                .foregroundStyle(Palette.sdMuted)
         }
-        if let kidName {
-            Label(kidName, systemImage: "person.fill")
-                .font(Typography.label).foregroundStyle(Palette.textSecond)
-        }
-    }
-
-    private var nextStep: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            MicroLabel(text: "Next step")
-            if item.isDone {
-                Text("This assignment is finished.").font(Typography.cardTitle).foregroundStyle(Palette.text)
-            } else if let step = item.firstIncompleteChecklistItem {
-                Text(step.text).font(Typography.title).foregroundStyle(Palette.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if item.checklistItems.isEmpty {
-                Text(store.isParent ? "No next step planned yet." : "Break it down")
-                    .font(Typography.title).foregroundStyle(Palette.text)
-                if !store.isParent {
-                    Text("Enter the smallest action you can do in roughly 10–20 minutes.")
-                        .font(Typography.body).foregroundStyle(Palette.textSecond)
-                }
-            } else {
-                Text(store.isParent ? "All planned steps are complete." : "Review your work, then finish the assignment.")
-                    .font(Typography.cardTitle).foregroundStyle(Palette.text)
-            }
-        }
-        .padding(Space.xl)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 
     private var checklist: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    MicroLabel(text: store.isParent ? "Assignment steps" : "Plan this assignment")
-                    Text(checklistProgress).font(Typography.caption).foregroundStyle(Palette.textSecond)
+                    MicroLabel(text: canMutate ? "Steps" : "Assignment steps")
+                    Text(checklistProgress)
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.sdMuted)
                 }
                 Spacer(minLength: Space.sm)
                 if !item.checklistItems.isEmpty {
                     ProgressView(value: Double(item.completedChecklistCount), total: Double(item.checklistItems.count))
                         .frame(maxWidth: 160)
-                        .tint(Palette.accent)
+                        .tint(Palette.sdViolet)
                         .accessibilityLabel("Checklist progress")
                         .accessibilityValue(checklistProgress)
                 }
             }
             if item.checklistItems.isEmpty {
-                Text(store.isParent
-                     ? "No steps planned yet. Your student can add the next action."
-                     : "Add one clear action. You can add more after that.")
-                    .font(Typography.body).foregroundStyle(Palette.textSecond)
+                Text(canMutate
+                     ? "Add one clear step to break this down."
+                     : "No steps added yet.")
+                    .font(Typography.body)
+                    .foregroundStyle(Palette.sdMuted)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(item.checklistItems.enumerated()), id: \.offset) { index, step in
                         HomeworkChecklistRow(
                             step: step,
                             isNextStep: index == item.firstIncompleteChecklistIndex,
-                            canMutate: !store.isParent,
+                            canMutate: canMutate,
                             onToggle: { toggleStep(at: index, done: !step.done) },
                             onDelete: { deleteStep(at: index) }
                         )
-                        if index < item.checklistItems.count - 1 { Divider() }
+                        if index < item.checklistItems.count - 1 { Divider().overlay(Palette.sdRule) }
                     }
                 }
-                .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                        .strokeBorder(Palette.border, lineWidth: 1)
+                        .strokeBorder(Palette.sdRule, lineWidth: 1)
                 }
             }
-            if !store.isParent {
+            if canMutate {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Space.sm) { stepTextField; addStepButton }
                     VStack(alignment: .leading, spacing: Space.sm) { stepTextField; addStepButton }
@@ -822,17 +1019,17 @@ private struct HomeworkAssignmentDetail: View {
     }
 
     private var stepTextField: some View {
-        TextField("Smallest next action", text: $draftStep)
+        TextField("Add a step", text: $draftStep)
             .font(Typography.body)
             .textInputAutocapitalization(.sentences)
             .submitLabel(.done)
             .onSubmit(addStep)
             .padding(.horizontal, Space.md)
             .frame(minHeight: 48)
-            .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Palette.border, lineWidth: 1)
+                    .strokeBorder(Palette.sdRule, lineWidth: 1)
             }
             .accessibilityLabel("New checklist step")
             .accessibilityHint("Enter a concise action of up to 200 characters")
@@ -842,10 +1039,10 @@ private struct HomeworkAssignmentDetail: View {
         Button(action: addStep) {
             Label("Add step", systemImage: "plus")
                 .font(Typography.body.weight(.semibold))
-                .foregroundStyle(Palette.onAccent)
+                .foregroundStyle(Palette.sdOnViolet)
                 .padding(.horizontal, Space.lg)
                 .frame(minHeight: 48)
-                .background(Palette.accent, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                .background(Palette.sdViolet, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
         }
         .buttonStyle(PressableStyle(scale: 0.98))
         .disabled(normalizedDraft.isEmpty)
@@ -864,6 +1061,66 @@ private struct HomeworkAssignmentDetail: View {
         .disabled(isMutating)
     }
 
+    private var planningAndShareActions: some View {
+        VStack(spacing: Space.sm) {
+            Button {
+                Haptics.selection()
+                let draft = ChatEventDraft(
+                    title: "Study · \(item.title)",
+                    date: item.dueDate,
+                    time: nil,
+                    kidId: item.kidId,
+                    location: nil,
+                    notes: HomeworkCopy.nonEmpty(item.subject),
+                    sourceMessageId: nil
+                )
+                if let onScheduledStudyTime {
+                    onScheduledStudyTime(draft)
+                } else {
+                    store.pendingEventDraftFromChat = draft
+                    store.pendingCalendarDayKey = item.dueDate
+                    store.pendingTab = .calendar
+                }
+            } label: {
+                Label("Schedule study time", systemImage: "calendar.badge.plus")
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdInk)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
+            }
+            .buttonStyle(PressableStyle(scale: 0.98))
+            .accessibilityIdentifier("homework.detail.scheduleStudy")
+
+            Button {
+                Haptics.selection()
+                let prompt = item.isDone
+                    ? (store.isParent ? "Nice work on \(item.title)!" : "I finished \(item.title)! 🎉")
+                    : (store.isParent ? "Want to work on \(item.title) together?" : "Can someone help me with \(item.title)?")
+                store.enqueueChatMessage(
+                    text: prompt,
+                    card: ["type": "homework", "id": item.id, "title": item.title],
+                    roomId: familyRoomId
+                )
+                store.pendingChatRoomId = familyRoomId
+                sharedConfirmation = true
+                if let onSharedToChat {
+                    onSharedToChat()
+                } else {
+                    store.pendingTab = .chat
+                }
+            } label: {
+                Label(sharedConfirmation ? "Shared in Family Chat" : "Share in Family Chat", systemImage: "bubble.left.and.bubble.right")
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdAction)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Palette.sdWash, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            }
+            .buttonStyle(PressableStyle(scale: 0.98))
+            .accessibilityIdentifier("homework.detail.shareChat")
+        }
+    }
+
     private var helpMeStartButton: some View {
         Button {
             Haptics.selection()
@@ -872,18 +1129,18 @@ private struct HomeworkAssignmentDetail: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Label("Help me start", systemImage: "sparkles")
                     .font(Typography.body.weight(.semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.sdAction)
                 Text("Make a short starting plan and, if you choose, ask family for help.")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.textSecond)
+                    .foregroundStyle(Palette.sdMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .padding(Space.lg)
-            .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Palette.border, lineWidth: 1)
+                    .strokeBorder(Palette.sdRule, lineWidth: 1)
             }
         }
         .buttonStyle(PressableStyle(scale: 0.98))
@@ -892,21 +1149,21 @@ private struct HomeworkAssignmentDetail: View {
 
     @ViewBuilder private var statusActions: some View {
         if item.status == "todo" {
-            HomeworkActionButton(title: "Start work", systemImage: "play.fill", isPrimary: true,
+            HomeworkActionButton(title: "Start work", systemImage: "play.fill", isPrimary: false,
                                  hint: "Marks this assignment in progress without completing it") {
-                Task { await store.setHomeworkStatus(item, status: "in_progress") }
+                updateStatus("in_progress")
             }
         }
         if !item.isDone {
-            HomeworkActionButton(title: "Finish assignment", systemImage: "checkmark",
-                                 isPrimary: item.status != "todo", hint: "Marks the whole assignment complete") {
-                Task { await store.setHomeworkStatus(item, status: "done") }
+            HomeworkActionButton(title: "Mark as done", systemImage: "checkmark",
+                                 isPrimary: true, hint: "Marks the whole assignment complete") {
+                updateStatus("done")
             }
         } else {
-            Label("Assignment finished", systemImage: "checkmark.circle.fill")
-                .font(Typography.body.weight(.semibold))
-                .foregroundStyle(Palette.green)
-                .frame(minHeight: 44)
+            HomeworkActionButton(title: "Reopen homework", systemImage: "arrow.uturn.backward",
+                                 isPrimary: false, hint: "Marks this assignment open again") {
+                updateStatus("todo")
+            }
         }
     }
 
@@ -918,27 +1175,172 @@ private struct HomeworkAssignmentDetail: View {
         String(draftStep.prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func updateStatus(_ status: String) {
+        guard canMutate else { return }
+        detailError = nil
+        retryAction = nil
+        if status != "done" { Haptics.selection() }
+        Task {
+            let ok = await store.setHomeworkStatus(item, status: status)
+            if ok {
+                if status == "done" { Haptics.notify(.success) }
+            } else {
+                Haptics.notify(.error)
+                detailError = store.homeworkError ?? "Couldn't update status."
+                retryAction = { updateStatus(status) }
+            }
+        }
+    }
+
     private func addStep() {
+        guard canMutate else { return }
         let text = normalizedDraft
         guard !text.isEmpty else { return }
+        detailError = nil
+        retryAction = nil
         let updated = item.checklistItems + [HomeworkChecklistItem(text: text, done: false)]
         Task {
             let didSave = await store.replaceHomeworkChecklist(item, checklist: updated)
-            if didSave && normalizedDraft == text { draftStep = "" }
+            if didSave {
+                if normalizedDraft == text { draftStep = "" }
+            } else {
+                Haptics.notify(.error)
+                detailError = store.homeworkError ?? "Couldn't save step."
+                retryAction = { addStep() }
+            }
         }
     }
 
     private func toggleStep(at index: Int, done: Bool) {
-        guard item.checklistItems.indices.contains(index) else { return }
+        guard canMutate, item.checklistItems.indices.contains(index) else { return }
+        detailError = nil
+        retryAction = nil
         Haptics.selection()
-        Task { await store.setHomeworkChecklistStep(item, index: index, done: done) }
+        Task {
+            let ok = await store.setHomeworkChecklistStep(item, index: index, done: done)
+            if !ok {
+                Haptics.notify(.error)
+                detailError = store.homeworkError ?? "Couldn't update step."
+                retryAction = { toggleStep(at: index, done: done) }
+            }
+        }
     }
 
     private func deleteStep(at index: Int) {
-        guard item.checklistItems.indices.contains(index) else { return }
+        guard canMutate, item.checklistItems.indices.contains(index) else { return }
+        detailError = nil
+        retryAction = nil
         var updated = item.checklistItems
         updated.remove(at: index)
-        Task { await store.replaceHomeworkChecklist(item, checklist: updated) }
+        Task {
+            let ok = await store.replaceHomeworkChecklist(item, checklist: updated)
+            if !ok {
+                Haptics.notify(.error)
+                detailError = store.homeworkError ?? "Couldn't remove step."
+                retryAction = { deleteStep(at: index) }
+            }
+        }
+    }
+}
+
+private struct AddHomeworkSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var defaultKidID: String? = nil
+
+    @State private var title = ""
+    @State private var subject = ""
+    @State private var kidId: String?
+    @State private var dueDate = Date()
+    @State private var notes = ""
+    @State private var saving = false
+    @State private var error: String?
+
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Assignment title", text: $title)
+                        .accessibilityIdentifier("homework.add.title")
+                    TextField("Subject (optional)", text: $subject)
+                        .accessibilityIdentifier("homework.add.subject")
+                    DatePicker("Due date", selection: $dueDate, displayedComponents: .date)
+                }
+                if store.isParent, !store.kids.isEmpty {
+                    Section("Student") {
+                        Picker("Student", selection: $kidId) {
+                            ForEach(store.kids) { kid in
+                                Text(kid.name).tag(Optional(kid.id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+                Section("Instructions") {
+                    TextField("Optional notes", text: $notes, axis: .vertical)
+                        .lineLimit(2...5)
+                }
+                if let error {
+                    Section {
+                        Text(error)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.frDanger)
+                    }
+                }
+            }
+            .navigationTitle("Add homework")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(saving ? "Adding…" : "Add") { save() }
+                        .fontWeight(.bold)
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("homework.add.save")
+                }
+            }
+        }
+        .onAppear {
+            if store.isParent {
+                kidId = defaultKidID ?? store.kids.first?.id
+            } else {
+                kidId = store.me?.kidId
+            }
+        }
+    }
+
+    private func save() {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, !saving else { return }
+        saving = true
+        error = nil
+        let cleanSubject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dateStr = DateFmt.ymd.string(from: dueDate)
+        let targetKid = store.isParent ? (kidId ?? store.kids.first?.id) : store.me?.kidId
+        Task {
+            let err = await store.addHomework(
+                kidId: targetKid,
+                title: cleanTitle,
+                subject: cleanSubject.isEmpty ? nil : cleanSubject,
+                dueDate: dateStr,
+                notes: cleanNotes.isEmpty ? nil : cleanNotes
+            )
+            saving = false
+            if let err {
+                error = err
+                Haptics.notify(.error)
+            } else {
+                Haptics.notify(.success)
+                dismiss()
+            }
+        }
     }
 }
 
@@ -955,7 +1357,7 @@ private struct HomeworkChecklistRow: View {
                 Button(action: onToggle) {
                     Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(step.done ? Palette.accent : Palette.textSecond)
+                        .foregroundStyle(step.done ? Palette.sdPlanInk : Palette.sdMuted)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -965,7 +1367,7 @@ private struct HomeworkChecklistRow: View {
             } else {
                 Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(step.done ? Palette.accent : Palette.textSecond)
+                    .foregroundStyle(step.done ? Palette.sdPlanInk : Palette.sdMuted)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
                     .accessibilityLabel(step.done ? "Completed step" : "Incomplete step")
                     .accessibilityValue(step.text)
@@ -974,8 +1376,8 @@ private struct HomeworkChecklistRow: View {
                 if canMutate, isNextStep { MicroLabel(text: "Start here") }
                 Text(step.text)
                     .font(Typography.body.weight(isNextStep ? .semibold : .regular))
-                    .foregroundStyle(step.done ? Palette.textSecond : Palette.text)
-                    .strikethrough(step.done, color: Palette.textSecond)
+                    .foregroundStyle(step.done ? Palette.sdMuted : Palette.sdInk)
+                    .strikethrough(step.done, color: Palette.sdMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -984,7 +1386,7 @@ private struct HomeworkChecklistRow: View {
                 Button(role: .destructive, action: onDelete) {
                     Image(systemName: "trash")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.red)
+                        .foregroundStyle(Palette.frDanger)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1008,15 +1410,15 @@ private struct HomeworkActionButton: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(Typography.body.weight(.semibold))
-                .foregroundStyle(isPrimary ? Palette.onAccent : Palette.text)
+                .foregroundStyle(isPrimary ? Palette.sdOnViolet : Palette.sdInk)
                 .padding(.horizontal, Space.lg)
                 .frame(minHeight: 48)
-                .background(isPrimary ? Palette.accent : Palette.panel,
+                .background(isPrimary ? Palette.sdViolet : Palette.sdCard,
                             in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                 .overlay {
                     if !isPrimary {
                         RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                            .strokeBorder(Palette.border, lineWidth: 1)
+                            .strokeBorder(Palette.sdRule, lineWidth: 1)
                     }
                 }
         }
@@ -1033,15 +1435,15 @@ private struct HomeworkStatusLabel: View {
             .foregroundStyle(color)
             .padding(.horizontal, Space.sm)
             .frame(minHeight: 24)
-            .background(color.opacity(0.1), in: Capsule())
+            .background(color.opacity(0.12), in: Capsule())
             .accessibilityLabel("Status")
             .accessibilityValue(HomeworkCopy.status(status))
     }
     private var color: Color {
         switch status {
-        case "done": return Palette.green
-        case "in_progress": return Palette.accent
-        default: return Palette.textSecond
+        case "done": return Palette.sdPlanInk
+        case "in_progress": return Palette.sdAction
+        default: return Palette.sdMuted
         }
     }
 }
@@ -1061,20 +1463,20 @@ private struct HomeworkLoadNotice: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Label("Homework update failed", systemImage: "exclamationmark.triangle.fill")
                 .font(Typography.label.weight(.semibold))
-                .foregroundStyle(Palette.red)
+                .foregroundStyle(Palette.frDanger)
             Text(hasCachedHomework
                  ? "Showing the assignments already on this device. \(detail)"
                  : "Homework couldn't be loaded. \(detail)")
                 .font(Typography.caption)
-                .foregroundStyle(Palette.textSecond)
+                .foregroundStyle(Palette.sdMuted)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: onRetry) {
                 HStack(spacing: Space.xs) {
-                    if isRetrying { ProgressView().controlSize(.small).tint(Palette.accent) }
+                    if isRetrying { ProgressView().controlSize(.small).tint(Palette.sdViolet) }
                     Text(isRetrying ? "Retrying…" : "Retry")
                 }
                 .font(Typography.caption.weight(.semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.sdAction)
                 .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
@@ -1082,10 +1484,10 @@ private struct HomeworkLoadNotice: View {
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.red.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+        .background(Palette.frDangerSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                .strokeBorder(Palette.red.opacity(0.25), lineWidth: 1)
+                .strokeBorder(Palette.frDanger.opacity(0.25), lineWidth: 1)
         }
         .accessibilityElement(children: .contain)
     }
@@ -1094,10 +1496,10 @@ private struct HomeworkLoadNotice: View {
 private struct HomeworkUpdatingNotice: View {
     var body: some View {
         HStack(spacing: Space.sm) {
-            ProgressView().controlSize(.small).tint(Palette.accent)
+            ProgressView().controlSize(.small).tint(Palette.sdViolet)
             Text("Updating homework…")
                 .font(Typography.caption)
-                .foregroundStyle(Palette.textSecond)
+                .foregroundStyle(Palette.sdMuted)
         }
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -1108,8 +1510,8 @@ private struct HomeworkUpdatingNotice: View {
 private struct HomeworkLoadingState: View {
     var body: some View {
         VStack(spacing: Space.md) {
-            ProgressView().tint(Palette.accent)
-            Text("Loading homework…").font(Typography.body).foregroundStyle(Palette.textSecond)
+            ProgressView().tint(Palette.sdViolet)
+            Text("Loading homework…").font(Typography.body).foregroundStyle(Palette.sdMuted)
         }
         .frame(maxWidth: .infinity, minHeight: 180)
         .accessibilityElement(children: .combine)
@@ -1120,10 +1522,10 @@ private struct HomeworkDetailEmptyState: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Image(systemName: "book.closed").font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(Palette.accent).accessibilityHidden(true)
-            Text("Choose an assignment").font(Typography.title).foregroundStyle(Palette.text)
-            Text("Its next step and plan will stay visible here while you browse the queue.")
-                .font(Typography.body).foregroundStyle(Palette.textSecond)
+                .foregroundStyle(Palette.sdViolet).accessibilityHidden(true)
+            Text("Choose an assignment").font(Typography.title).foregroundStyle(Palette.sdInk)
+            Text("Its instructions, steps, and planning options stay visible here while you browse.")
+                .font(Typography.body).foregroundStyle(Palette.sdMuted)
         }
         .padding(Space.xxl)
     }
@@ -1132,16 +1534,21 @@ private struct HomeworkDetailEmptyState: View {
 private struct HomeworkEmptyState: View {
     let isParent: Bool
     let selectedKidName: String?
+    let showCompleted: Bool
     let hasAnyHomework: Bool
     var usesCard = true
 
     private var title: String {
-        if let selectedKidName, hasAnyHomework { return "Nothing for \(selectedKidName)" }
-        return isParent ? "No homework yet" : "Nothing on your list yet"
+        if showCompleted { return "Nothing completed yet" }
+        if let selectedKidName, hasAnyHomework { return "Nothing open for \(selectedKidName)" }
+        return isParent ? "No open homework" : "You're all caught up"
     }
     private var message: String {
+        if showCompleted {
+            return "Finished assignments will appear here."
+        }
         if selectedKidName != nil, hasAnyHomework {
-            return "There are no assignments for this child right now. Try All kids to see the whole family list."
+            return "There are no open assignments for this child right now."
         }
         return isParent
             ? "When an assignment arrives, it will show up here with its subject and due date."
@@ -1154,42 +1561,78 @@ private struct HomeworkEmptyState: View {
     }
     private var content: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Image(systemName: hasAnyHomework ? "line.3.horizontal.decrease.circle" : "book.closed.fill")
-                .font(.system(size: 28, weight: .semibold)).foregroundStyle(Palette.accent)
+            Image(systemName: hasAnyHomework ? "line.3.horizontal.decrease.circle" : "checkmark.circle.fill")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Palette.sdPlanInk)
                 .accessibilityHidden(true)
-            Text(title).font(Typography.cardTitle).foregroundStyle(Palette.text)
-            Text(message).font(Typography.body).foregroundStyle(Palette.textSecond)
+            Text(title).font(Typography.cardTitle).foregroundStyle(Palette.sdInk)
+            Text(message).font(Typography.body).foregroundStyle(Palette.sdMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
 private struct HomeworkDueState {
-    enum Kind { case overdue, today, upcoming }
+    enum Kind { case overdue, today, tomorrow, upcoming }
     let kind: Kind
     let dateText: String
+    let fullDateText: String
     let timeText: String?
 
     init(item: HomeworkItem, todayKey: String) {
+        let tomorrowKey = Agenda.dayKey(offset: 1)
         if item.dueDate < todayKey { kind = .overdue }
         else if item.dueDate == todayKey { kind = .today }
+        else if item.dueDate == tomorrowKey { kind = .tomorrow }
         else { kind = .upcoming }
         dateText = HomeworkDate.displayDate(item.dueDate)
+        fullDateText = HomeworkDate.fullDisplayDate(item.dueDate)
         timeText = HomeworkDate.displayTime(item.dueTime)
     }
+
+    var shortLabel: String {
+        switch kind {
+        case .overdue: return "Overdue · \(dateText)"
+        case .today: return "Today"
+        case .tomorrow: return "Tomorrow"
+        case .upcoming: return dateText
+        }
+    }
+
     var detail: String {
         switch kind {
         case .overdue: return "Overdue · \(dateText)\(timeSuffix)"
         case .today: return "Today\(timeSuffix)"
-        case .upcoming: return "Upcoming · \(dateText)\(timeSuffix)"
+        case .tomorrow: return "Tomorrow\(timeSuffix)"
+        case .upcoming: return "\(dateText)\(timeSuffix)"
         }
     }
+
+    var fullSpokenDue: String {
+        switch kind {
+        case .overdue: return "Overdue, was due \(fullDateText)\(timeSuffix)"
+        case .today: return "Due today, \(fullDateText)\(timeSuffix)"
+        case .tomorrow: return "Due tomorrow, \(fullDateText)\(timeSuffix)"
+        case .upcoming: return "Due \(fullDateText)\(timeSuffix)"
+        }
+    }
+
     var systemImage: String {
-        switch kind { case .overdue: return "exclamationmark.circle.fill"; case .today: return "clock.fill"; case .upcoming: return "calendar" }
+        switch kind {
+        case .overdue: return "exclamationmark.circle.fill"
+        case .today, .tomorrow: return "clock.fill"
+        case .upcoming: return "calendar"
+        }
     }
+
     var color: Color {
-        switch kind { case .overdue: return Palette.red; case .today: return Palette.warn; case .upcoming: return Palette.textSecond }
+        switch kind {
+        case .overdue: return Palette.frDanger
+        case .today, .tomorrow: return Palette.sdAmberInk
+        case .upcoming: return Palette.sdMuted
+        }
     }
+
     private var timeSuffix: String { timeText.map { " at \($0)" } ?? "" }
 }
 
@@ -1198,6 +1641,9 @@ private enum HomeworkCopy {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+    static func sourceLabel(for item: HomeworkItem) -> String {
+        item.id.hasPrefix("hw_") ? "Family" : "School"
     }
     static func status(_ value: String) -> String {
         switch value { case "in_progress": return "In progress"; case "done": return "Completed"; default: return "Not started" }
@@ -1224,9 +1670,20 @@ private enum HomeworkDate {
         formatter.timeStyle = .short
         return formatter
     }()
+    private static let fullDate: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.autoupdatingCurrent
+        formatter.dateStyle = .full
+        formatter.timeStyle = .none
+        return formatter
+    }()
     static func displayDate(_ value: String) -> String {
         guard let date = DateFmt.ymd.date(from: value) else { return value }
         return DateFmt.monthDay.string(from: date)
+    }
+    static func fullDisplayDate(_ value: String) -> String {
+        guard let date = DateFmt.ymd.date(from: value) else { return value }
+        return fullDate.string(from: date)
     }
     static func displayTime(_ value: String?) -> String? {
         guard let value, !value.isEmpty, let date = inputTime.date(from: value) else { return value }

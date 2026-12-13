@@ -28,27 +28,46 @@ extension Color {
 }
 
 enum Palette {
-    // MARK: Family Rings — values from docs/design/family-rings/BRIEF.md §3.1
-    static let frBg = Color.adaptive(Color(hex: 0xF4F5F7), Color(hex: 0x121318))
-    static let frCard = Color.adaptive(Color(hex: 0xFFFFFF), Color(hex: 0x1B1D24))
-    static let frCard2 = Color.adaptive(Color(hex: 0xF7F8FA), Color(hex: 0x22252D))
-    static let frRule = Color.adaptive(Color(hex: 0xE7E9EE), Color(hex: 0x2C2F38))
-    static let frInk = Color.adaptive(Color(hex: 0x15171C), Color(hex: 0xF2F3F5))
-    static let frInk2 = Color.adaptive(Color(hex: 0x6B7280), Color(hex: 0xA1A7B3))
-    static let frInk3 = Color.adaptive(Color(hex: 0x9CA3AF), Color(hex: 0x6E7582))
-    static let frYou = Color.adaptive(Color(hex: 0x7B4DFF), Color(hex: 0xA68CFF))
-    static let frYouInk = Color.adaptive(Color(hex: 0x5B2EE6), Color(hex: 0xC3B1FF))
-    static let frYouSoft = Color.adaptive(Color(hex: 0xEFEAFF), Color(hex: 0xA68CFF, alpha: 0.16))
-    static let frOnYou = Color.adaptive(Color(hex: 0xFFFFFF), Color(hex: 0x15121F))
-    static let frHw = Color.adaptive(Color(hex: 0xF5821F), Color(hex: 0xFF9A3C))
-    static let frHwInk = Color.adaptive(Color(hex: 0xB0540A), Color(hex: 0xFFC185))
-    static let frHwSoft = Color.adaptive(Color(hex: 0xFFF3E3), Color(hex: 0xFF9A3C, alpha: 0.14))
+    // MARK: School Day — adaptive tokens (docs/design/school-day/README.md)
+    static let sdPaper = Color.adaptive(Color(hex: 0xFBFAF7), Color(hex: 0x121318))
+    static let sdCard = Color.adaptive(Color(hex: 0xFFFFFF), Color(hex: 0x1B1D24))
+    static let sdCard2 = Color.adaptive(Color(hex: 0xF5F3EE), Color(hex: 0x22252D))
+    static let sdRule = Color.adaptive(Color(hex: 0xE9E7EC), Color(hex: 0x2C2F38))
+    static let sdInk = Color.adaptive(Color(hex: 0x222237), Color(hex: 0xF2F3F5))
+    static let sdMuted = Color.adaptive(Color(hex: 0x66657A), Color(hex: 0xA1A7B3))
+    static let sdSubtle = Color.adaptive(Color(hex: 0x8B8A9D), Color(hex: 0x6E7582))
+    static let sdViolet = Color.adaptive(Color(hex: 0x6943ED), Color(hex: 0xA68CFF))
+    static let sdAction = Color.adaptive(Color(hex: 0x5834CE), Color(hex: 0xC3B1FF))
+    static let sdWash = Color.adaptive(Color(hex: 0xF0EBFF), Color(hex: 0xA68CFF, alpha: 0.16))
+    static let sdOnViolet = Color.adaptive(Color(hex: 0xFFFFFF), Color(hex: 0x15121F))
+    static let sdPlanSoft = Color.adaptive(Color(hex: 0xD9F4DF), Color(hex: 0x2FD3B4, alpha: 0.14))
+    static let sdPlanBorder = Color.adaptive(Color(hex: 0xC0EDDD), Color(hex: 0x2FD3B4, alpha: 0.34))
+    static let sdPlanInk = Color.adaptive(Color(hex: 0x153B34), Color(hex: 0x74E6CF))
+    static let sdAmberSoft = Color.adaptive(Color(hex: 0xFFF0D7), Color(hex: 0xEC9438, alpha: 0.16))
+    static let sdAmber = Color.adaptive(Color(hex: 0xEC9438), Color(hex: 0xFF9A3C))
+    static let sdAmberInk = Color.adaptive(Color(hex: 0x864512), Color(hex: 0xFFC185))
+
+    // MARK: Family Rings compatibility aliases — backed by School Day tokens
+    static let frBg = sdPaper
+    static let frCard = sdCard
+    static let frCard2 = sdCard2
+    static let frRule = sdRule
+    static let frInk = sdInk
+    static let frInk2 = sdMuted
+    static let frInk3 = sdSubtle
+    static let frYou = sdViolet
+    static let frYouInk = sdAction
+    static let frYouSoft = sdWash
+    static let frOnYou = sdOnViolet
+    static let frHw = sdAmber
+    static let frHwInk = sdAmberInk
+    static let frHwSoft = sdAmberSoft
     static let frHab = Color.adaptive(Color(hex: 0xD946EF), Color(hex: 0xE879F9))
     static let frHabInk = Color.adaptive(Color(hex: 0xA21CAF), Color(hex: 0xF0ABFC))
     static let frHabSoft = Color.adaptive(Color(hex: 0xFAE8FF), Color(hex: 0xE879F9, alpha: 0.14))
     static let frD3 = Color.adaptive(Color(hex: 0x0EA58C), Color(hex: 0x2FD3B4))
-    static let frD3Ink = Color.adaptive(Color(hex: 0x0B7866), Color(hex: 0x74E6CF))
-    static let frD3Soft = Color.adaptive(Color(hex: 0xDDF4EF), Color(hex: 0x2FD3B4, alpha: 0.14))
+    static let frD3Ink = sdPlanInk
+    static let frD3Soft = sdPlanSoft
     static let frFams = Color.adaptive(Color(hex: 0xD99A00), Color(hex: 0xFFC53D))
     static let frFamsInk = Color.adaptive(Color(hex: 0x8A5A00), Color(hex: 0xFFD978))
     static let frFamsSoft = Color.adaptive(Color(hex: 0xFFF3D6), Color(hex: 0xFFC53D, alpha: 0.14))

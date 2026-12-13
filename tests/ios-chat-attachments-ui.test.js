@@ -17,7 +17,7 @@ const chatSource = fs.readFileSync(path.join(root, "lib/chat.js"), "utf8");
 const attachmentSource = fs.readFileSync(path.join(root, "lib/chat-attachments.js"), "utf8");
 
 test("native chat exposes photo/video and file attachment affordances", () => {
-  assert.match(chatView, /ChatComposerAddMenu\s*\(/);
+  assert.match(chatView, /SchoolDayChatComposer\s*\(/);
   assert.match(attachmentSupport, /ChatPhotoVideoPicker/);
   assert.match(attachmentSupport, /\.any\(of:\s*\[\.images,\s*\.videos\]\)/);
   assert.match(attachmentSupport, /UIDocumentPickerViewController\(forOpeningContentTypes:\s*\[\.item\]/);

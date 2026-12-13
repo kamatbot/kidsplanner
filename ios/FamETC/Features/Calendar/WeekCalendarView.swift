@@ -15,6 +15,7 @@ struct WeekCalendarView: View {
     /// Today's week strip: show the week containing this yyyy-MM-dd day once,
     /// then clear it.
     var focusDayKey: Binding<String?> = .constant(nil)
+    var onOpenDay: ((String) -> Void)? = nil
 
     @State private var weekStart = WeekCalendarMath.monday(containing: Date())
     @State private var eventDetailRef: WeekEventRef?
@@ -74,6 +75,14 @@ struct WeekCalendarView: View {
             .padding(.top, compactLandscape ? 0 : Space.sm)
         }
         .refreshable { await store.refreshDashboard() }
+        .onKeyPress(.leftArrow) {
+            shiftWeek(-1)
+            return .handled
+        }
+        .onKeyPress(.rightArrow) {
+            shiftWeek(1)
+            return .handled
+        }
         .sheet(item: $eventDetailRef) { ref in
             EventDetailSheet(eventId: ref.eventId, occurrenceDate: ref.occurrenceDate)
         }
@@ -188,15 +197,29 @@ struct WeekCalendarView: View {
 
     private func dayHeader(_ date: Date) -> some View {
         let today = Calendar.current.isDateInToday(date)
-        return VStack(spacing: 1) {
+        let key = DateFmt.ymd.string(from: date)
+        let content = VStack(spacing: 1) {
             Text(date.formatted(.dateTime.weekday(.abbreviated)))
                 .font(Typography.caption.weight(.bold))
-                .foregroundStyle(Palette.textSecond)
+                .foregroundStyle(Palette.sdMuted)
             Text(date.formatted(.dateTime.day()))
                 .font(Typography.mono(13, today ? .bold : .semibold))
-                .foregroundStyle(today ? Palette.onAccent : Palette.text)
+                .foregroundStyle(today ? Palette.sdOnViolet : Palette.sdInk)
                 .frame(width: 23, height: 23)
-                .background(today ? Palette.accent : Color.clear, in: Circle())
+                .background(today ? Palette.sdViolet : Color.clear, in: Circle())
+        }
+        return Group {
+            if let onOpenDay {
+                Button {
+                    Haptics.selection()
+                    onOpenDay(key)
+                } label: {
+                    content.frame(maxWidth: .infinity, minHeight: 38)
+                }
+                .buttonStyle(.plain)
+            } else {
+                content
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))
@@ -470,10 +493,9 @@ private struct WeekEventLabel: View {
     let kids: [Kid]
 
     private var color: Color {
-        Agenda.kidColor(item.kidID, kids: kids)
-            ?? (item.category == "trip" ? Palette.teal
-                : (item.kind == .homework ? Palette.blue
-                    : (item.kind == .deadline ? Palette.frDanger : Palette.accent)))
+        if item.kind == .homework || item.kind == .deadline { return Palette.sdAmber }
+        return Agenda.kidColor(item.kidID, kids: kids)
+            ?? (item.category == "trip" ? Palette.teal : Palette.sdViolet)
     }
 
     var body: some View {
@@ -485,13 +507,13 @@ private struct WeekEventLabel: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(Typography.caption.weight(.semibold))
-                    .foregroundStyle(Palette.text)
+                    .foregroundStyle((item.kind == .homework || item.kind == .deadline) ? Palette.sdAmberInk : Palette.sdInk)
                     .lineLimit(compact || short ? 1 : 3)
                     .minimumScaleFactor(0.75)
                 if !compact, !short, let time = item.displayTime {
                     Text(time)
                         .font(Typography.mono(9))
-                        .foregroundStyle(Palette.textSecond)
+                        .foregroundStyle(Palette.sdMuted)
                         .lineLimit(1)
                 }
             }
@@ -500,7 +522,10 @@ private struct WeekEventLabel: View {
         .padding(.horizontal, compact ? 3 : 4)
         .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity, alignment: compact ? .leading : .topLeading)
         .frame(height: compact ? 28 : nil)
-        .background(item.kidID == nil ? Palette.frYouSoft : color.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background((item.kind == .homework || item.kind == .deadline)
+                    ? Palette.sdAmberSoft
+                    : (item.kidID == nil ? Palette.sdWash : color.opacity(0.16)),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(color.opacity(0.28), lineWidth: 1)
@@ -632,10 +657,11 @@ enum WeekCalendarData {
     }
 
     private static func homeworkItem(from homework: HomeworkItem) -> WeekCalendarItem {
-        let startMinute = homework.dueTime.flatMap(parseMinute)
-        return WeekCalendarItem(
+        // Homework deadlines stay in the untimed/all-day band rather than
+        // receiving fake start times on the hour grid.
+        WeekCalendarItem(
             id: "hw-\(homework.id)", title: homework.title, dateKey: homework.dueDate,
-            startMinute: startMinute, endMinute: startMinute.map { $0 + 60 }, kind: .homework,
+            startMinute: nil, endMinute: nil, kind: .homework,
             subtitle: homework.subject ?? "Homework", kidID: homework.kidId, category: nil,
             isDone: homework.isDone, isRecurring: false, familyEventID: nil, occurrenceDate: nil
         )

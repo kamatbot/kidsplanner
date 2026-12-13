@@ -6,8 +6,8 @@
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F4F5F7",
-  "theme_color": "#F4F5F7",
+  "background_color": "#fbfaf7",
+  "theme_color": "#fbfaf7",
   "categories": ["family", "lifestyle", "productivity"],
   "prefer_related_applications": false,
   "icons": [

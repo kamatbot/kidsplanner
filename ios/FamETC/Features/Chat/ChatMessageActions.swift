@@ -1,12 +1,7 @@
 import SwiftUI
 import UIKit
 
-// WhatsApp-style long-press menu for a chat message: a full-width bar of big
-// reaction emoji above the message, the message itself, and the actions list
-// below, over a blurred chat. Replaces the system context menu, whose palette
-// row can only show small emoji.
-
-/// One row in the long-press message menu.
+/// One row in the message action menu.
 struct ChatMessageMenuAction: Identifiable {
     let id: String
     let title: String
@@ -14,6 +9,15 @@ struct ChatMessageMenuAction: Identifiable {
     var isDestructive = false
     var isDisabled = false
     let perform: () -> Void
+}
+
+/// The 6 School Day quick reactions: heart, laugh, wow, party, fire, thumbsup.
+enum ChatReactionBarOptions {
+    static let keys: [String] = ["heart", "laugh", "wow", "party", "fire", "thumbsup"]
+
+    static var options: [ChatReaction.Option] {
+        keys.compactMap { key in ChatReaction.all.first(where: { $0.key == key }) }
+    }
 }
 
 /// The full-width bar of big reaction emoji. Reactions I already gave are
@@ -24,26 +28,27 @@ struct ChatReactionBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(ChatReaction.all, id: \.key) { option in
+            ForEach(ChatReactionBarOptions.options, id: \.key) { option in
                 let mine = selected.contains(option.key)
                 Button { onReact(option.key) } label: {
                     Text(option.emoji)
-                        .font(.system(size: 34))
+                        .font(.system(size: 32))
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(mine ? Palette.accentSoft : Color.clear, in: Circle())
+                        .background(mine ? Palette.sdWash : Color.clear, in: Circle())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel(mine ? "Remove \(option.emoji) reaction" : "React \(option.emoji)")
                 .accessibilityAddTraits(mine ? .isSelected : [])
+                .accessibilityIdentifier("chat.react.\(option.key)")
             }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.border, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Palette.sdRule, lineWidth: 1))
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
     }
 }
@@ -54,8 +59,8 @@ final class ChatBubbleFrame {
     var rect: CGRect = .zero
 }
 
-/// Full-screen overlay presented on long press (see `ChatMessageRow`). The
-/// message stays where it was pressed, with the reaction bar right above it
+/// Full-screen overlay presented on bubble tap or long press (see `ChatMessageRow`).
+/// The message stays where it was pressed, with the 6-reaction bar right above it
 /// and the actions below, shifted only as far as needed to fit on screen.
 struct ChatMessageActionsOverlay<Preview: View>: View {
     let canReact: Bool
@@ -115,15 +120,17 @@ struct ChatMessageActionsOverlay<Preview: View>: View {
             }
         }
         .onAppear {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.82)) {
+            if reduceMotion {
                 appeared = true
+            } else {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    appeared = true
+                }
             }
         }
         .accessibilityAction(.escape) { onDismiss() }
     }
 
-    /// Top of the menu so the preview lands on the pressed bubble, clamped so
-    /// the reaction bar and the actions stay on screen.
     private func contentTop(in proxy: GeometryProxy) -> CGFloat {
         let available = proxy.size.height
         let barSpace = canReact ? barHeight + spacing : 0
@@ -148,7 +155,7 @@ struct ChatMessageActionsOverlay<Preview: View>: View {
                             .font(.body)
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(action.isDestructive ? Color.red : Palette.text)
+                    .foregroundStyle(action.isDestructive ? Color.red : Palette.sdInk)
                     .padding(.horizontal, 18)
                     .frame(minHeight: 50)
                     .contentShape(Rectangle())
@@ -156,10 +163,11 @@ struct ChatMessageActionsOverlay<Preview: View>: View {
                 .buttonStyle(.plain)
                 .disabled(action.isDisabled)
                 .opacity(action.isDisabled ? 0.5 : 1)
+                .accessibilityIdentifier("chat.action.\(action.id)")
             }
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
         .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
     }
 }

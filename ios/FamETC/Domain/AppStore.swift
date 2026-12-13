@@ -110,6 +110,35 @@ final class AppStore {
     /// Set by the Today week strip: the yyyy-MM-dd day the Calendar tab opens
     /// on next. Calendar consumes and clears it.
     var pendingCalendarDayKey: String?
+    var pendingTab: Tab?
+    var pendingCalendarMode: CalendarMode?
+    var pendingTimetableKidId: String?
+    var pendingEventDraftFromChat: ChatEventDraft?
+    var schoolSummary: SchoolSummaryResponse?
+    var isLoadingSchoolSummary = false
+    var schoolSummaryError: String?
+    private var schoolSummaryLoadGeneration = 0
+    /// Optimistic outgoing chat messages keyed by room id (`sending` or `failed`).
+    var optimisticMessagesByRoom: [String: [OptimisticChatItem]] = [:]
+    private var queuedChatPayloads: [String: [QueuedChatSend]] = [:]
+    private var failedChatPayloads: [String: QueuedChatSend] = [:]
+    private var roomQueueWorkers: [String: Task<Void, Never>] = [:]
+
+    private struct QueuedChatSend {
+        let clientMessageId: String
+        let roomId: String
+        let session: Int
+        let userId: String?
+        let familyId: String?
+        let senderType: String
+        let senderId: String
+        let expectedContext: [String: String]?
+        let text: String
+        let card: [String: Any]?
+        let media: [String: Any]?
+        let replyTo: ChatReplyReference?
+        let sticker: ChatSticker?
+    }
     /// Parent composite Meals state, or the family shopping projection for a
     /// kid session. Kids never receive pantry/menu/prefs/household state.
     var meals: MealsState?
@@ -302,6 +331,7 @@ final class AppStore {
                 async let msgs = api.chatMessages(limit: 50)
                 async let kids: Void = refreshKidRequests()
                 async let calHw: Void = loadCalendarAndHomework()
+                async let schoolLoad: Void = loadSchoolSummary()
                 async let actionLoad: Void = loadFamilyActions()
                 async let notesLoad: Void = loadNotes()
                 async let mealsLoad: Void = loadMeals()
@@ -311,7 +341,7 @@ final class AppStore {
                 guard generation == refreshGeneration else { return }
                 applyRoomSnapshot(freshMessages, roomId: familyRoomId, previousIDs: previousChatIDs)
                 updateChatSeen(familyRoomId)
-                _ = await (kids, calHw, actionLoad, notesLoad, mealsLoad, goalsLoad)
+                _ = await (kids, calHw, schoolLoad, actionLoad, notesLoad, mealsLoad, goalsLoad)
                 guard generation == refreshGeneration else { return }
                 // Fail soft to just the family room (Trips-unaware/unreachable server).
                 let freshRooms = try? await rooms
@@ -396,6 +426,11 @@ final class AppStore {
         readsByRoom = [:]
         readReportedByRoom = [:]
         pendingChatSends = [:]
+        optimisticMessagesByRoom = [:]
+        queuedChatPayloads = [:]
+        failedChatPayloads = [:]
+        roomQueueWorkers.values.forEach { $0.cancel() }
+        roomQueueWorkers = [:]
         lastSeenChatIdByRoom = [:]
         ChatVoicePlayer.shared.stop()   // no clip keeps playing across sign-out/account switch
         chatRooms = [ChatRoom(roomId: familyRoomId, tripId: nil, title: "Family")]
@@ -404,6 +439,14 @@ final class AppStore {
         pendingChatRoomId = nil
         pendingHermesOpen = nil
         pendingCalendarDayKey = nil
+        pendingTab = nil
+        pendingCalendarMode = nil
+        pendingTimetableKidId = nil
+        pendingEventDraftFromChat = nil
+        schoolSummary = nil
+        isLoadingSchoolSummary = false
+        schoolSummaryError = nil
+        schoolSummaryLoadGeneration &+= 1
     }
 
     func signedOut() {
@@ -653,6 +696,16 @@ final class AppStore {
         guard !fresh.isEmpty else { return }
         let current = messagesByRoom[roomId] ?? []
         messagesByRoom[roomId] = Self.dedupe(current + fresh)
+        reconcileOptimisticMessages(with: fresh, roomId: roomId)
+    }
+
+    private func reconcileOptimisticMessages(with incoming: [ChatMessage], roomId: String) {
+        let confirmedClientIds = Set(incoming.compactMap(\.clientMessageId))
+        let confirmedMessageIds = Set(incoming.map(\.id))
+        guard !confirmedClientIds.isEmpty || !confirmedMessageIds.isEmpty,
+              var items = optimisticMessagesByRoom[roomId], !items.isEmpty else { return }
+        items.removeAll { confirmedClientIds.contains($0.clientMessageId) || confirmedMessageIds.contains($0.clientMessageId) }
+        optimisticMessagesByRoom[roomId] = items.isEmpty ? nil : items
     }
 
     /// Collapse duplicate ids (last occurrence wins — later elements are the
@@ -1241,9 +1294,9 @@ final class AppStore {
     /// Reloads `familyEvents` from the server afterward rather than appending the
     /// raw response, since a recurring `repeat` expands into multiple occurrences
     /// server-side (lib/events.js) that only `GET /api/calendar/events` returns.
-    func addEvent(title: String, date: String, time: String?, notes: String?, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil) async {
+    func addEvent(title: String, date: String, time: String?, notes: String?, location: String? = nil, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil, sourceType: String? = nil, sourceId: String? = nil, endTime: String? = nil) async {
         do {
-            _ = try await api.addFamilyEvent(title: title, date: date, time: time, notes: notes, category: category, kidId: kidId, endDate: endDate, repeatRule: repeatRule, repeatUntil: repeatUntil, driverMemberId: driverMemberId)
+            _ = try await api.addFamilyEventResult(title: title, date: date, time: time, notes: notes, location: location, category: category, kidId: kidId, endDate: endDate, repeatRule: repeatRule, repeatUntil: repeatUntil, sourceType: sourceType, sourceId: sourceId, driverMemberId: driverMemberId, endTime: endTime)
             if let fe = try? await api.familyEvents() { familyEvents = fe }
             Task { await NotificationScheduler.reschedule(events: visibleFamilyEvents, homework: homework, kids: family?.kids ?? []) }
         } catch { handle(error) }
@@ -1254,12 +1307,136 @@ final class AppStore {
     /// server afterward rather than patching in place, matching `addEvent`: a
     /// changed `repeat` rule reshapes how many occurrences the series expands to
     /// (lib/events.js `expandRecurring`), which only a fresh `GET` reflects.
-    func updateEvent(_ id: String, title: String, date: String, time: String?, notes: String?, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil) async {
+    func updateEvent(_ id: String, title: String, date: String, time: String?, notes: String?, location: String?? = .none, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil, endTime: String?? = .none) async {
         do {
-            _ = try await api.updateFamilyEvent(id, title: title, date: date, time: time, notes: notes, category: category, kidId: kidId, endDate: endDate, repeatRule: repeatRule, repeatUntil: repeatUntil, driverMemberId: driverMemberId)
+            _ = try await api.updateFamilyEvent(id, title: title, date: date, time: time, notes: notes, location: location, category: category, kidId: kidId, endDate: endDate, repeatRule: repeatRule, repeatUntil: repeatUntil, driverMemberId: driverMemberId, endTime: endTime)
             if let fe = try? await api.familyEvents() { familyEvents = fe }
             Task { await NotificationScheduler.reschedule(events: visibleFamilyEvents, homework: homework, kids: family?.kids ?? []) }
         } catch { handle(error) }
+    }
+
+    /// Atomic pickup claim or release (`POST /api/calendar/events/:id/pickup`).
+    /// Returns nil on success or a user-facing error message on conflict/failure.
+    @discardableResult
+    func claimPickup(eventId: String, action: String) async -> String? {
+        let session = sessionGeneration
+        let accountID = me?.id
+        let familyID = family?.id
+        do {
+            let updated = try await api.claimPickup(eventId: eventId, action: action)
+            guard session == sessionGeneration, me?.id == accountID, family?.id == familyID else { return nil }
+            for idx in familyEvents.indices where familyEvents[idx].id == updated.id {
+                familyEvents[idx].driverMemberId = updated.driverMemberId
+                familyEvents[idx].driverName = updated.driverName
+            }
+            if let fe = try? await api.familyEvents(),
+               session == sessionGeneration, me?.id == accountID, family?.id == familyID {
+                familyEvents = fe
+            }
+            return nil
+        } catch APIError.http(409, let msg) {
+            if let fe = try? await api.familyEvents(),
+               session == sessionGeneration, me?.id == accountID, family?.id == familyID {
+                familyEvents = fe
+            }
+            return msg
+        } catch {
+            if session == sessionGeneration, me?.id == accountID, family?.id == familyID {
+                handle(error)
+            }
+            return error.localizedDescription
+        }
+    }
+
+    // MARK: School summary & feeds
+
+    func loadSchoolSummary() async {
+        schoolSummaryLoadGeneration &+= 1
+        let generation = schoolSummaryLoadGeneration
+        let session = sessionGeneration
+        let accountID = me?.id
+        let familyID = family?.id
+        guard family != nil else {
+            schoolSummary = nil
+            isLoadingSchoolSummary = false
+            schoolSummaryError = nil
+            return
+        }
+        isLoadingSchoolSummary = true
+        schoolSummaryError = nil
+        defer { if generation == schoolSummaryLoadGeneration { isLoadingSchoolSummary = false } }
+        do {
+            let summary = try await api.schoolSummary()
+            guard generation == schoolSummaryLoadGeneration,
+                  session == sessionGeneration,
+                  me?.id == accountID,
+                  family?.id == familyID else { return }
+            schoolSummary = summary
+        } catch {
+            guard generation == schoolSummaryLoadGeneration,
+                  session == sessionGeneration,
+                  me?.id == accountID,
+                  family?.id == familyID else { return }
+            if error.isCancellation { return }
+            schoolSummaryError = error.localizedDescription
+            if case APIError.unauthenticated = error { handle(error) }
+        }
+    }
+
+    @discardableResult
+    func syncSchoolFeeds(kidId: String? = nil) async -> String? {
+        do {
+            try await api.syncSchoolFeeds(kidId: kidId)
+            await loadSchoolSummary()
+            await loadCalendarAndHomework(force: true)
+            return nil
+        } catch {
+            handle(error)
+            return error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func saveSchoolFeeds(kidId: String, homeworkUrl: String, timetableUrl: String) async -> String? {
+        do {
+            try await api.saveSchoolFeeds(kidId: kidId, homeworkUrl: homeworkUrl, timetableUrl: timetableUrl)
+            await loadSchoolSummary()
+            await loadCalendarAndHomework(force: true)
+            return nil
+        } catch {
+            handle(error)
+            return error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func disconnectSchoolFeeds(kidId: String) async -> String? {
+        do {
+            try await api.disconnectSchoolFeeds(kidId: kidId)
+            await loadSchoolSummary()
+            await loadCalendarAndHomework(force: true)
+            return nil
+        } catch {
+            handle(error)
+            return error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func addHomework(kidId: String?, title: String, subject: String? = nil, dueDate: String, dueTime: String? = nil, effortMin: Int? = nil, notes: String? = nil) async -> String? {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else { return "Give the assignment a title." }
+        do {
+            let created = try await api.addHomework(kidId: kidId, title: cleanTitle, subject: subject, dueDate: dueDate, dueTime: dueTime, effortMin: effortMin, notes: notes)
+            homeworkMutationRevision &+= 1
+            homework.removeAll { $0.id == created.id }
+            homework.append(created)
+            homeworkError = nil
+            return nil
+        } catch {
+            handle(error)
+            return error.localizedDescription
+        }
     }
 
     /// Delete a family event's whole series (creator-or-parent server-side, 403
@@ -1703,6 +1880,180 @@ final class AppStore {
         }
     }
 
+    // MARK: Non-blocking per-room optimistic chat queue
+
+    func optimisticMessages(in roomId: String) -> [OptimisticChatItem] {
+        optimisticMessagesByRoom[roomId] ?? []
+    }
+
+    /// Appends an optimistic bubble immediately (`status: .sending`) and drains
+    /// sends sequentially per room without blocking the composer or UI.
+    @discardableResult
+    func enqueueChatMessage(
+        text: String,
+        card: [String: Any]? = nil,
+        media: [String: Any]? = nil,
+        replyTo: ChatReplyReference? = nil,
+        sticker: ChatSticker? = nil,
+        roomId: String = familyRoomId
+    ) -> String {
+        let clientMessageId = UUID().uuidString
+        let sType = me?.role == "kid" ? "kid" : "parent"
+        let sId = (me?.role == "kid" ? me?.kidId : me?.id) ?? me?.id ?? ""
+        let expectedContext: [String: String]? = {
+            guard let uid = me?.id, let fid = family?.id, let role = me?.role else { return nil }
+            return ["userId": uid, "familyId": fid, "role": role]
+        }()
+
+        let decodedCard: ChatCard? = card.flatMap { dict in
+            guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return nil }
+            return try? JSONDecoder().decode(ChatCard.self, from: data)
+        }
+        let decodedMedia: ChatMedia? = media.flatMap { dict in
+            guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return nil }
+            return try? JSONDecoder().decode(ChatMedia.self, from: data)
+        }
+
+        let item = OptimisticChatItem(
+            clientMessageId: clientMessageId,
+            roomId: roomId,
+            senderType: sType,
+            senderId: sId,
+            text: text,
+            card: decodedCard,
+            media: decodedMedia,
+            replyTo: replyTo,
+            sticker: sticker,
+            createdAt: ISO8601DateFormatter().string(from: chatNow()),
+            status: .sending,
+            error: nil
+        )
+        optimisticMessagesByRoom[roomId, default: []].append(item)
+
+        let job = QueuedChatSend(
+            clientMessageId: clientMessageId,
+            roomId: roomId,
+            session: sessionGeneration,
+            userId: me?.id,
+            familyId: family?.id,
+            senderType: sType,
+            senderId: sId,
+            expectedContext: expectedContext,
+            text: text,
+            card: card,
+            media: media,
+            replyTo: replyTo,
+            sticker: sticker
+        )
+        queuedChatPayloads[roomId, default: []].append(job)
+        startRoomQueueWorkerIfNeeded(for: roomId)
+        return clientMessageId
+    }
+
+    func retryChatMessage(roomId: String, clientMessageId: String) {
+        guard let job = failedChatPayloads.removeValue(forKey: clientMessageId),
+              job.roomId == roomId,
+              job.session == sessionGeneration,
+              me?.id == job.userId,
+              family?.id == job.familyId else { return }
+
+        if var items = optimisticMessagesByRoom[roomId],
+           let idx = items.firstIndex(where: { $0.clientMessageId == clientMessageId }) {
+            items[idx].status = .sending
+            items[idx].error = nil
+            optimisticMessagesByRoom[roomId] = items
+        }
+        queuedChatPayloads[roomId, default: []].append(job)
+        startRoomQueueWorkerIfNeeded(for: roomId)
+    }
+
+    func dismissFailedChatMessage(roomId: String, clientMessageId: String) {
+        failedChatPayloads.removeValue(forKey: clientMessageId)
+        if var items = optimisticMessagesByRoom[roomId] {
+            items.removeAll { $0.clientMessageId == clientMessageId }
+            optimisticMessagesByRoom[roomId] = items.isEmpty ? nil : items
+        }
+    }
+
+    private func startRoomQueueWorkerIfNeeded(for roomId: String) {
+        guard roomQueueWorkers[roomId] == nil else { return }
+        roomQueueWorkers[roomId] = Task { [weak self] in
+            await self?.drainRoomQueue(roomId)
+        }
+    }
+
+    private func drainRoomQueue(_ roomId: String) async {
+        defer { roomQueueWorkers[roomId] = nil }
+        while !Task.isCancelled {
+            guard var queue = queuedChatPayloads[roomId], !queue.isEmpty else {
+                queuedChatPayloads[roomId] = nil
+                return
+            }
+            let job = queue.removeFirst()
+            queuedChatPayloads[roomId] = queue.isEmpty ? nil : queue
+            guard job.session == sessionGeneration,
+                  me?.id == job.userId,
+                  family?.id == job.familyId else {
+                return
+            }
+            do {
+                let confirmed = try await chatMutationService.sendChatMessage(
+                    text: job.text,
+                    card: job.card,
+                    media: job.media,
+                    replyTo: job.replyTo,
+                    sticker: job.sticker,
+                    senderType: job.senderType,
+                    senderId: job.senderId,
+                    roomId: job.roomId,
+                    clientMessageId: job.clientMessageId,
+                    expectedContext: job.expectedContext
+                )
+                guard !Task.isCancelled,
+                      job.session == sessionGeneration,
+                      me?.id == job.userId,
+                      family?.id == job.familyId else {
+                    return
+                }
+                if var items = optimisticMessagesByRoom[roomId] {
+                    items.removeAll { $0.clientMessageId == job.clientMessageId }
+                    optimisticMessagesByRoom[roomId] = items.isEmpty ? nil : items
+                }
+                mergeIncoming([confirmed], roomId: roomId)
+                persist()
+            } catch {
+                guard !Task.isCancelled,
+                      job.session == sessionGeneration,
+                      me?.id == job.userId,
+                      family?.id == job.familyId else {
+                    return
+                }
+                if case APIError.unauthenticated = error {
+                    _ = requireAuthentication(for: error)
+                    return
+                }
+                if case APIError.http(409, let msg) = error,
+                   msg.localizedCaseInsensitiveContains("Account changed") {
+                    optimisticMessagesByRoom = [:]
+                    queuedChatPayloads = [:]
+                    failedChatPayloads = [:]
+                    roomQueueWorkers.values.forEach { $0.cancel() }
+                    roomQueueWorkers = [:]
+                    syncError = msg
+                    Task { await self.refresh() }
+                    return
+                }
+                failedChatPayloads[job.clientMessageId] = job
+                if var items = optimisticMessagesByRoom[roomId],
+                   let idx = items.firstIndex(where: { $0.clientMessageId == job.clientMessageId }) {
+                    items[idx].status = .failed
+                    items[idx].error = error.localizedDescription
+                    optimisticMessagesByRoom[roomId] = items
+                }
+            }
+        }
+    }
+
     /// Sends one dedicated Buzz alert. Errors intentionally propagate so the
     /// Chat composer can keep its draft and offer a retry.
     func sendBuzz(text: String, roomId: String = familyRoomId) async throws {
@@ -1796,6 +2147,7 @@ final class AppStore {
             messagesByRoom[roomId] = normalized
             persist()
         }
+        reconcileOptimisticMessages(with: fresh, roomId: roomId)
     }
 
     // MARK: Unread chat badge
@@ -1823,13 +2175,16 @@ final class AppStore {
     /// loaded) that someone else sent — drives the Chat tab badge. A room stays
     /// at 0 while it's on-screen (we keep marking it read).
     var unreadChatCount: Int {
-        messagesByRoom.keys.reduce(0) { $0 + unreadCount(for: $1) }
+        let allRoomIds = Set(messagesByRoom.keys).union(chatRooms.map(\.roomId))
+        return allRoomIds.reduce(0) { $0 + unreadCount(for: $1) }
     }
 
     /// Unread count for one room (used by the room-list badges too).
     func unreadCount(for roomId: String) -> Int {
         guard let seen = lastSeenChatIdByRoom[roomId],
-              let msgs = messagesByRoom[roomId] else { return 0 }
+              let msgs = messagesByRoom[roomId] else {
+            return chatRooms.first(where: { $0.roomId == roomId })?.unreadCount ?? 0
+        }
         guard let idx = msgs.firstIndex(where: { $0.id == seen }) else {
             // The server returns a bounded recent window. If the last-seen id
             // fell outside it, every visible message is newer than our marker.

@@ -13,7 +13,7 @@ func famSenderColor(_ id: String) -> Color {
     famColors[abs(stableHash(id)) % famColors.count]
 }
 func famChatSenderColor(id: String, name: String, isMine: Bool) -> Color {
-    if isMine { return Palette.blue }
+    if isMine { return Palette.sdAction }
     if name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Arya") == .orderedSame {
         return Palette.green
     }
@@ -42,10 +42,10 @@ struct HelperTag: View {
     var body: some View {
         Text("HELPER")
             .font(Typography.caption.weight(.bold))
-            .foregroundStyle(Palette.frYouInk)
+            .foregroundStyle(Palette.sdAction)
             .padding(.horizontal, Space.sm)
             .padding(.vertical, 2)
-            .background(Palette.frYouSoft, in: Capsule())
+            .background(Palette.sdWash, in: Capsule())
     }
 }
 
@@ -57,12 +57,13 @@ struct SystemCardRow: View {
     var onTapCard: (ChatCard) -> Void
 
     private var cardType: String { message.card?.type ?? "" }
+    private var isPrivateCard: Bool { message.card?.isPrivate == true }
     private var isTripUpdate: Bool { cardType.hasPrefix("trip-") }
     private var isEvent: Bool { message.card?.type == "event" }
     private var isDone: Bool { !isEvent && message.text.hasPrefix("✅") }
-    private var tint: Color { isDone ? Palette.green : Palette.accent }
-    private var emoji: String { isEvent ? "📅" : (isDone ? "✅" : "📚") }
-    private var subLabel: String { "Homework · tap to view" }
+    private var tint: Color { isPrivateCard ? Palette.sdMuted : (isDone ? Palette.sdPlanInk : Palette.sdViolet) }
+    private var emoji: String { isPrivateCard ? "🔒" : (isEvent ? "📅" : (isDone ? "✅" : "📚")) }
+    private var subLabel: String { isPrivateCard ? "Private homework" : "Homework · tap to view" }
 
     private var tripStyle: (label: String, icon: String, tint: Color) {
         switch cardType {
@@ -79,14 +80,35 @@ struct SystemCardRow: View {
     var body: some View {
         if isTripUpdate {
             tripUpdateCard
+        } else if isPrivateCard {
+            privateHomeworkCard
         } else {
             familySystemCard
         }
     }
 
-    /// Trip updates are informational, not fake links: category color and a
-    /// familiar SF Symbol make flights/stays/ideas/packing legible at a glance,
-    /// while the actor + timestamp preserve chat context.
+    private var privateHomeworkCard: some View {
+        HStack(spacing: Space.md) {
+            Text(emoji).font(.system(size: 24))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(message.card?.title ?? "Private assignment")
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdMuted)
+                Text(subLabel)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Palette.sdMuted)
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.sdCard2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
+        .padding(.horizontal, Space.xl)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Private assignment")
+    }
+
     private var tripUpdateCard: some View {
         let style = tripStyle
         return HStack(alignment: .top, spacing: Space.md) {
@@ -104,13 +126,13 @@ struct SystemCardRow: View {
 
                 Text(message.card?.title ?? message.text)
                     .font(Typography.cardTitle)
-                    .foregroundStyle(Palette.text)
+                    .foregroundStyle(Palette.sdInk)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if message.card?.title != nil, !message.text.isEmpty {
                     Text(message.text)
                         .font(Typography.caption)
-                        .foregroundStyle(Palette.textSecond)
+                        .foregroundStyle(Palette.sdMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -122,7 +144,7 @@ struct SystemCardRow: View {
                     Text(ChatTime.short(message.createdAt))
                 }
                 .font(Typography.mono(9.5))
-                .foregroundStyle(Palette.muted)
+                .foregroundStyle(Palette.sdMuted)
                 .padding(.top, 2)
             }
 
@@ -130,7 +152,7 @@ struct SystemCardRow: View {
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(style.tint.opacity(0.38), lineWidth: 1.25)
@@ -147,7 +169,7 @@ struct SystemCardRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(message.text)
                         .font(Typography.body.weight(.semibold))
-                        .foregroundStyle(Palette.text)
+                        .foregroundStyle(Palette.sdInk)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                     Text(isEvent ? "Added by \(senderName)" : subLabel)
@@ -159,15 +181,137 @@ struct SystemCardRow: View {
             }
             .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1.5))
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(tint.opacity(0.38), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, Space.xl)
-        // No onAppear-gated reveal: rows a scroll view hasn't materialized
-        // never fire onAppear, which left these cards INVISIBLE after the
-        // first-layout race (device bug, builds 21-22). Cards render visible
-        // by default; the tinted card styling still reads distinct.
+    }
+}
+
+// MARK: - Smile sheet (Emoji + My Corner stickers + GIF picker)
+
+struct ChatSmileSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case stickers = "Stickers"
+        case emoji = "Emoji"
+        case gifs = "GIFs"
+        var id: String { rawValue }
+    }
+
+    let onSelectSticker: (ChatSticker) -> Void
+    let onSelectEmoji: (String) -> Void
+    let onSelectGif: (GifResult) -> Void
+
+    @State private var tab: Tab = .stickers
+
+    private static let quickEmoji: [String] = [
+        "❤️", "😂", "👍", "🎉", "🔥", "😮", "🙏", "😊",
+        "🥳", "👏", "🙌", "💪", "📚", "⚽", "🍕", "🚗",
+        "🌟", "☀️", "🤗", "😴", "😅", "🤩", "💯", "🫶",
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                PillSegmentedControl(
+                    label: "Expression type",
+                    selection: $tab,
+                    options: Tab.allCases,
+                    title: { $0.rawValue },
+                    identifier: "chat.smile.tabs"
+                )
+                .padding(.horizontal, Space.lg)
+                .padding(.vertical, Space.sm)
+
+                switch tab {
+                case .stickers:
+                    stickersGrid
+                case .emoji:
+                    emojiGrid
+                case .gifs:
+                    GifPickerContent { gif in
+                        onSelectGif(gif)
+                        dismiss()
+                    }
+                }
+            }
+            .background(ScreenBackground())
+            .navigationTitle("Stickers & Emoji")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var stickersGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Space.md)], spacing: Space.md) {
+                ForEach(ChatSticker.allowlist, id: \.id) { entry in
+                    Button {
+                        Haptics.selection()
+                        onSelectSticker(ChatSticker(id: entry.id))
+                        dismiss()
+                    } label: {
+                        VStack(spacing: Space.xs) {
+                            if UIImage(named: entry.assetName) != nil {
+                                Image(entry.assetName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 68, height: 68)
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 32))
+                                    .foregroundStyle(Palette.sdViolet)
+                                    .frame(width: 68, height: 68)
+                            }
+                            Text(entry.label)
+                                .font(Typography.caption.weight(.semibold))
+                                .foregroundStyle(Palette.sdInk)
+                                .lineLimit(1)
+                        }
+                        .padding(Space.sm)
+                        .frame(maxWidth: .infinity, minHeight: 100)
+                        .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Send \(entry.label) sticker")
+                    .accessibilityIdentifier("chat.sticker.\(entry.id)")
+                }
+            }
+            .padding(Space.lg)
+        }
+    }
+
+    private var emojiGrid: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 56), spacing: Space.sm)], spacing: Space.sm) {
+                ForEach(Self.quickEmoji, id: \.self) { emoji in
+                    Button {
+                        Haptics.selection()
+                        onSelectEmoji(emoji)
+                        dismiss()
+                    } label: {
+                        Text(emoji)
+                            .font(.system(size: 32))
+                            .frame(width: 56, height: 56)
+                            .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Insert \(emoji)")
+                }
+            }
+            .padding(Space.lg)
+        }
     }
 }
 
@@ -175,6 +319,23 @@ struct SystemCardRow: View {
 
 struct GifPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    var onPick: (GifResult) -> Void
+
+    var body: some View {
+        NavigationStack {
+            GifPickerContent { gif in
+                onPick(gif)
+                dismiss()
+            }
+            .background(ScreenBackground())
+            .navigationTitle("GIFs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+}
+
+struct GifPickerContent: View {
     var onPick: (GifResult) -> Void
 
     @State private var query = ""
@@ -185,36 +346,30 @@ struct GifPickerSheet: View {
     private let cols = [GridItem(.adaptive(minimum: 110), spacing: 8)]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if loading && gifs.isEmpty {
-                    ProgressView().tint(Palette.accent).padding(Space.xl)
-                }
-                LazyVGrid(columns: cols, spacing: 8) {
-                    ForEach(gifs) { gif in
-                        Button {
-                            Haptics.selection()
-                            onPick(gif); dismiss()
-                        } label: {
-                            AnimatedGIFView(url: URL(string: gif.previewUrl.isEmpty ? gif.url : gif.previewUrl))
-                                .frame(height: 110)
-                                .frame(maxWidth: .infinity)
-                                .background(Palette.border)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(Space.md)
+        ScrollView {
+            if loading && gifs.isEmpty {
+                ProgressView().tint(Palette.sdViolet).padding(Space.xl)
             }
-            .background(ScreenBackground())
-            .searchable(text: $query, prompt: "Search GIFs")
-            .onChange(of: query) { _, q in debounce(q) }
-            .navigationTitle("GIFs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .task { await reload() }
+            LazyVGrid(columns: cols, spacing: 8) {
+                ForEach(gifs) { gif in
+                    Button {
+                        Haptics.selection()
+                        onPick(gif)
+                    } label: {
+                        AnimatedGIFView(url: URL(string: gif.previewUrl.isEmpty ? gif.url : gif.previewUrl))
+                            .frame(height: 110)
+                            .frame(maxWidth: .infinity)
+                            .background(Palette.sdRule)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(Space.md)
         }
+        .searchable(text: $query, prompt: "Search GIFs")
+        .onChange(of: query) { _, q in debounce(q) }
+        .task { await reload() }
     }
 
     private func reload() async {
@@ -253,28 +408,38 @@ struct HomeworkDetailSheet: View {
                 ScreenBackground()
                 if let hw = item {
                     VStack(alignment: .leading, spacing: Space.lg) {
-                        Text(hw.title).font(Typography.title).foregroundStyle(Palette.text)
+                        Text(hw.title).font(Typography.title).foregroundStyle(Palette.sdInk)
                             .fixedSize(horizontal: false, vertical: true)
+                        if let notes = hw.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+                            Text(notes)
+                                .font(Typography.body)
+                                .foregroundStyle(Palette.sdInk)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         detailRow("Subject", (hw.subject?.isEmpty == false) ? hw.subject! : "—")
                         detailRow("Due", Agenda.dayLabel(hw.dueDate) + (hw.dueTime.map { " · \($0)" } ?? ""))
                         detailRow("Status", hw.isDone ? "Done ✅" : "To do")
                         if store.canChangeHomeworkProgress(hw) {
                             Button {
-                                Haptics.selection()
-                                Task { await store.toggleHomeworkDone(hw) }
+                                let nextDone = !hw.isDone
+                                if !nextDone { Haptics.selection() }
+                                Task {
+                                    let ok = await store.setHomeworkStatus(hw, status: nextDone ? "done" : "todo")
+                                    if ok && nextDone { Haptics.notify(.success) }
+                                    else if !ok { Haptics.notify(.error) }
+                                }
                             } label: {
                                 Text(hw.isDone ? "Mark not done" : "Mark as done")
                                     .font(Typography.body.weight(.bold))
-                                    .foregroundStyle(Palette.onAccent)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, Space.md)
-                                    .background(hw.isDone ? Palette.textSecond : Palette.accent, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                                    .foregroundStyle(Palette.sdOnViolet)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(hw.isDone ? Palette.sdMuted : Palette.sdViolet, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         } else {
                             Text("The student updates their own progress. You can review the assignment together.")
                                 .font(Typography.body)
-                                .foregroundStyle(Palette.textSecond)
+                                .foregroundStyle(Palette.sdMuted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
@@ -283,8 +448,8 @@ struct HomeworkDetailSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     VStack(spacing: Space.md) {
-                        Image(systemName: "questionmark.circle").font(.system(size: 34)).foregroundStyle(Palette.textSecond)
-                        Text("This assignment is no longer available.").font(Typography.body).foregroundStyle(Palette.textSecond)
+                        Image(systemName: "questionmark.circle").font(.system(size: 34)).foregroundStyle(Palette.sdMuted)
+                        Text("This assignment is no longer available.").font(Typography.body).foregroundStyle(Palette.sdMuted)
                     }
                     .padding(Space.xl)
                 }
@@ -297,11 +462,11 @@ struct HomeworkDetailSheet: View {
 
     private func detailRow(_ label: String, _ value: String) -> some View {
         HStack {
-            Text(label).font(Typography.caption.weight(.bold)).foregroundStyle(Palette.textSecond)
+            Text(label).font(Typography.caption.weight(.bold)).foregroundStyle(Palette.sdMuted)
             Spacer()
-            Text(value).font(Typography.body).foregroundStyle(Palette.text)
+            Text(value).font(Typography.body).foregroundStyle(Palette.sdInk)
         }
         .padding(.vertical, Space.sm)
-        .overlay(Divider().overlay(Palette.border), alignment: .bottom)
+        .overlay(Divider().overlay(Palette.sdRule), alignment: .bottom)
     }
 }

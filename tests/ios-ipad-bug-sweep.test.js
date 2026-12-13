@@ -51,10 +51,11 @@ test("chat polling surfaces authentication expiry and stops retry loops", () => 
   assert.doesNotMatch(activeLoop, /try\? await api\.chatMessages/);
 });
 
-test("planning destinations remain mounted and unknown pushed rooms refresh", () => {
+test("Family tools sheets remain wired and unknown pushed rooms refresh", () => {
   const rootView = read("ios/FamETC/App/RootView.swift");
   const chat = read("ios/FamETC/Features/Chat/ChatView.swift");
-  assert.match(rootView, /ZStack \{[\s\S]*TripsScreen\(\)[\s\S]*MealsScreen\(\)/);
+  assert.match(rootView, /TripsScreen\(\)/);
+  assert.match(rootView, /MealsScreen\(\)/);
   assert.match(chat, /await store\.refreshChatRooms\(\)/);
   assert.match(chat, /store\.pendingChatRoomId = nil/);
 });

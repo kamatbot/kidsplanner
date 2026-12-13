@@ -48,6 +48,7 @@ extension ChatMessageService {
 /// Mutations share the receive loop's account-switch boundary.
 protocol ChatMutationService {
     func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage
+    func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, replyTo: ChatReplyReference?, sticker: ChatSticker?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage
     func deleteChatMessage(_ id: String, roomId: String) async throws -> ChatMessage
     func flagChatMessage(_ id: String, reason: String, roomId: String) async throws -> ChatMessage
     func performHermesNudgeAction(messageId: String, action: String) async throws -> (message: ChatMessage, followUps: [ChatMessage])
@@ -56,6 +57,9 @@ protocol ChatMutationService {
 }
 
 extension ChatMutationService {
+    func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, replyTo: ChatReplyReference?, sticker: ChatSticker?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage {
+        try await sendChatMessage(text: text, card: card, media: media, senderType: senderType, senderId: senderId, roomId: roomId, clientMessageId: clientMessageId, expectedContext: expectedContext)
+    }
     func reactToChatMessage(_ id: String, reaction: String, roomId: String) async throws -> ChatMessage {
         throw CancellationError()
     }
@@ -223,19 +227,23 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
         let r: FamilyEventsResponse = try await request(path)
         return r.events
     }
-    func addFamilyEvent(title: String, date: String, time: String?, notes: String?, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, sourceType: String? = nil, sourceId: String? = nil, driverMemberId: String? = nil) async throws -> FamilyEvent {
-        let r = try await addFamilyEventResult(title: title, date: date, time: time, notes: notes, category: category, kidId: kidId,
+    func addFamilyEvent(title: String, date: String, time: String?, notes: String?, location: String? = nil, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, sourceType: String? = nil, sourceId: String? = nil, driverMemberId: String? = nil) async throws -> FamilyEvent {
+        let r = try await addFamilyEventResult(title: title, date: date, time: time, notes: notes, location: location, category: category, kidId: kidId,
                                                endDate: endDate, repeatRule: repeatRule, repeatUntil: repeatUntil,
                                                sourceType: sourceType, sourceId: sourceId, driverMemberId: driverMemberId)
         return r.event
     }
 
-    func addFamilyEventResult(title: String, date: String, time: String?, notes: String?, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, sourceType: String? = nil, sourceId: String? = nil, driverMemberId: String? = nil, endTime: String? = nil, silent: Bool = false) async throws -> FamilyEventResponse {
+    func addFamilyEventResult(title: String, date: String, time: String?, notes: String?, location: String? = nil, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, sourceType: String? = nil, sourceId: String? = nil, driverMemberId: String? = nil, endTime: String? = nil, silent: Bool = false) async throws -> FamilyEventResponse {
         var body: [String: Any] = ["title": title, "date": date]
         if let time, !time.isEmpty { body["time"] = time }
         if let endTime, !endTime.isEmpty { body["endTime"] = endTime }
         if silent { body["silent"] = true }
         if let notes, !notes.isEmpty { body["notes"] = notes }
+        if let location {
+            let trimmed = location.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { body["location"] = trimmed }
+        }
         if let category { body["category"] = category }
         if let kidId { body["kidId"] = kidId }
         if let driverMemberId, !driverMemberId.isEmpty { body["driverMemberId"] = driverMemberId }
@@ -256,13 +264,17 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
     /// set (rather than a sparse diff) so the sheet can also clear an optional field
     /// back to empty — an omitted optional is sent as JSON `null`, which the server
     /// clears; a supplied "none" repeat rule likewise clears recurrence.
-    func updateFamilyEvent(_ id: String, title: String, date: String, time: String?, notes: String?, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil, endTime: String?? = .none) async throws -> FamilyEvent {
+    func updateFamilyEvent(_ id: String, title: String, date: String, time: String?, notes: String?, location: String?? = .none, category: String?, kidId: String?, endDate: String? = nil, repeatRule: String? = nil, repeatUntil: String? = nil, driverMemberId: String? = nil, endTime: String?? = .none) async throws -> FamilyEvent {
         var body: [String: Any] = ["title": title, "date": date]
         body["time"] = (time?.isEmpty == false) ? time! : NSNull()
         // endTime is only sent when the caller passes it (device-calendar sync);
         // the edit sheet leaves the stored end time alone.
         if case .some(let end) = endTime { body["endTime"] = (end?.isEmpty == false) ? end! : NSNull() }
         body["notes"] = (notes?.isEmpty == false) ? notes! : NSNull()
+        if case .some(let loc) = location {
+            let trimmed = loc?.trimmingCharacters(in: .whitespacesAndNewlines)
+            body["location"] = (trimmed?.isEmpty == false) ? trimmed! : NSNull()
+        }
         body["category"] = category ?? NSNull()
         body["kidId"] = kidId ?? NSNull()
         body["driverMemberId"] = (driverMemberId?.isEmpty == false) ? driverMemberId! : NSNull()
@@ -272,10 +284,65 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
         let r: FamilyEventResponse = try await request("/api/calendar/events/\(id)", method: "PATCH", body: body)
         return r.event
     }
+    func claimPickup(eventId: String, action: String) async throws -> FamilyEvent {
+        let r: FamilyEventResponse = try await request(
+            "/api/calendar/events/\(pathComponent(eventId))/pickup",
+            method: "POST",
+            body: ["action": action]
+        )
+        return r.event
+    }
+
+    // MARK: School feeds & summary
+
+    func schoolSummary() async throws -> SchoolSummaryResponse {
+        try await request("/api/school/summary")
+    }
+    func schoolStatus() async throws -> SchoolStatusResponse {
+        try await request("/api/school/status")
+    }
+    func syncSchoolFeeds(kidId: String? = nil) async throws {
+        let body: [String: Any] = kidId.map { ["kidId": $0] } ?? [:]
+        _ = try await rawSend("/api/school/feeds/sync", method: "POST", body: body)
+    }
+    func saveSchoolFeeds(kidId: String, homeworkUrl: String, timetableUrl: String) async throws {
+        _ = try await rawSend("/api/school/feeds", method: "POST", body: [
+            "kidId": kidId,
+            "homeworkUrl": homeworkUrl,
+            "timetableUrl": timetableUrl,
+        ])
+    }
+    func disconnectSchoolFeeds(kidId: String) async throws {
+        _ = try await rawSend("/api/school/feeds/disconnect", method: "POST", body: ["kidId": kidId])
+    }
+    func calendarFeeds() async throws -> CalendarFeedsResponse {
+        try await request("/api/calendar/feeds")
+    }
+    func subscribeCalendarFeed(kidId: String, feedId: String? = nil, customUrl: String? = nil, customName: String? = nil, filterKeyword: String? = nil) async throws {
+        var body: [String: Any] = ["kidId": kidId]
+        if let feedId, !feedId.isEmpty { body["feedId"] = feedId }
+        if let customUrl, !customUrl.isEmpty { body["customUrl"] = customUrl }
+        if let customName, !customName.isEmpty { body["customName"] = customName }
+        if let filterKeyword, !filterKeyword.isEmpty { body["filterKeyword"] = filterKeyword }
+        _ = try await rawSend("/api/calendar/feeds/subscribe", method: "POST", body: body)
+    }
+    func unsubscribeCalendarFeed(subscriptionId: String) async throws {
+        let _: OKResponse = try await request("/api/calendar/feeds/unsubscribe", method: "POST", body: ["subscriptionId": subscriptionId])
+    }
     func homework(kidId: String? = nil) async throws -> [HomeworkItem] {
         var path = "/api/homework"
         if let kidId { path += "?kidId=" + kidId }
         let r: HomeworkResponse = try await request(path)
+        return r.homework
+    }
+    func addHomework(kidId: String?, title: String, subject: String? = nil, dueDate: String, dueTime: String? = nil, effortMin: Int? = nil, notes: String? = nil) async throws -> HomeworkItem {
+        var body: [String: Any] = ["title": title, "dueDate": dueDate]
+        if let kidId, !kidId.isEmpty { body["kidId"] = kidId }
+        if let subject, !subject.isEmpty { body["subject"] = subject }
+        if let dueTime, !dueTime.isEmpty { body["dueTime"] = dueTime }
+        if let effortMin { body["effortMin"] = effortMin }
+        if let notes, !notes.isEmpty { body["notes"] = notes }
+        let r: HomeworkItemResponse = try await request("/api/homework", method: "POST", body: body)
         return r.homework
     }
     func setHomeworkStatus(_ id: String, status: String) async throws -> HomeworkItem {
@@ -653,12 +720,25 @@ final class APIClient: FamilyActionService, ChatMessageService, ChatMutationServ
         let r: ChatReadsResponse = try await request(path, method: "POST", body: ["messageId": messageId])
         return r.reads
     }
-    func sendChatMessage(text: String, card: [String: Any]? = nil, media: [String: Any]? = nil, senderType: String, senderId: String, roomId: String = familyRoomId, clientMessageId: String? = nil, expectedContext: [String: String]? = nil) async throws -> ChatMessage {
+    func sendChatMessage(text: String, card: [String: Any]?, media: [String: Any]?, senderType: String, senderId: String, roomId: String, clientMessageId: String?, expectedContext: [String: String]?) async throws -> ChatMessage {
+        try await sendChatMessage(text: text, card: card, media: media, replyTo: nil, sticker: nil, senderType: senderType, senderId: senderId, roomId: roomId, clientMessageId: clientMessageId, expectedContext: expectedContext)
+    }
+
+    func sendChatMessage(text: String, card: [String: Any]? = nil, media: [String: Any]? = nil, replyTo: ChatReplyReference? = nil, sticker: ChatSticker? = nil, senderType: String, senderId: String, roomId: String = familyRoomId, clientMessageId: String? = nil, expectedContext: [String: String]? = nil) async throws -> ChatMessage {
         var body: [String: Any] = ["text": text, "senderType": senderType, "senderId": senderId]
         if let clientMessageId { body["clientMessageId"] = clientMessageId }
         if let expectedContext { body["expectedContext"] = expectedContext }
         if let card { body["card"] = card }
         if let media { body["media"] = media }
+        if let replyTo {
+            var ref: [String: Any] = ["messageId": replyTo.messageId]
+            if let senderName = replyTo.senderName { ref["senderName"] = senderName }
+            if let snippet = replyTo.snippet { ref["snippet"] = snippet }
+            body["replyTo"] = ref
+        }
+        if let sticker {
+            body["sticker"] = ["id": sticker.id]
+        }
         let r: MessageResponse = try await request(Self.chatBasePath(roomId), method: "POST", body: body)
         return r.message
     }
