@@ -1,7 +1,7 @@
 /* Today — Band 3 "learning" region (Daily 4 + Brain teaser/puzzle).
    Owned by Agent B. Horizon tokens only; every text rule uses the
-   #tab-today type scale from today-home.css (--t-h2 … --t-mono). This file
-   only overrides legacy styles.css/app.css rules with #tab-today-scoped
+   :is(#tab-today, #tab-personal) type scale from today-home.css (--t-h2 … --t-mono). This file
+   only overrides legacy styles.css/app.css rules with :is(#tab-today, #tab-personal)-scoped
    selectors — it never edits those files.
    Two small CSS-mask icons (external link, check) are used for the few
    places JS sets plain text via .textContent (headline, "read the full
@@ -9,32 +9,32 @@
    that assignment; everywhere else icons are literal inline SVG (static
    markup) or todayIcon() (loadDailyPuzzle only). */
 
-#tab-today .today-band-learn {
+:is(#tab-today, #tab-personal) .today-band-learn {
   --icon-ext: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6'/%3E%3Cpath d='M20 4l-9 9'/%3E%3Cpath d='M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E");
   --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 }
 
 /* today-home.css's shared controls set `display` unconditionally under an
-   #tab-today-scoped rule (e.g. .today-mini-btn{display:inline-flex}), which
+   :is(#tab-today, #tab-personal)-scoped rule (e.g. .today-mini-btn{display:inline-flex}), which
    outranks the browser's own [hidden]{display:none} — an ID beats a bare
    attribute selector. Every hidden-toggled control reusing those primitives
    needs display re-asserted here at higher specificity, or JS setting
    .hidden=true silently does nothing. */
-#tab-today .today-band-learn :is(.today-mini-btn, .today-link, .btn-primary)[hidden] { display: none; }
-#tab-today #daily5-quiz-done[hidden] { display: none; }
+:is(#tab-today, #tab-personal) .today-band-learn :is(.today-mini-btn, .today-link, .btn-primary)[hidden] { display: none; }
+:is(#tab-today, #tab-personal) #daily5-quiz-done[hidden] { display: none; }
 
 /* ---------- 1. Region shells ---------- */
-#tab-today .daily5-card { display: block; overflow: visible; overflow-y: visible; min-height: auto; flex: none; }
+:is(#tab-today, #tab-personal) .daily5-card { display: block; overflow: visible; overflow-y: visible; min-height: auto; flex: none; }
 
 /* Shared by daily-quest-summary / quote-theme / word-root / puzzle-instructions. */
-#tab-today .puzzle-instructions { font: var(--t-meta); color: var(--text-2); margin: 0; }
+:is(#tab-today, #tab-personal) .puzzle-instructions { font: var(--t-meta); color: var(--text-2); margin: 0; }
 
 /* ---------- 2. Daily 4 head + streak + tabs ---------- */
-#tab-today .today-daily3 .daily5-streak { display: inline-flex; align-items: center; gap: 6px; font: var(--t-label); color: var(--text-2); }
-#tab-today .streak-flame { color: var(--coral); flex: none; }
-#tab-today #daily-quest-summary { margin: 2px 0 0; }
+:is(#tab-today, #tab-personal) .today-daily3 .daily5-streak { display: inline-flex; align-items: center; gap: 6px; font: var(--t-label); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .streak-flame { color: var(--coral); flex: none; }
+:is(#tab-today, #tab-personal) #daily-quest-summary { margin: 2px 0 0; }
 
-#tab-today .daily5-tabs {
+:is(#tab-today, #tab-personal) .daily5-tabs {
   display: inline-flex;
   align-items: center;
   background: var(--panel-2);
@@ -44,7 +44,7 @@
   gap: 2px;
   margin: 14px 0 16px;
 }
-#tab-today .daily5-tabs button {
+:is(#tab-today, #tab-personal) .daily5-tabs button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -59,12 +59,12 @@
   cursor: pointer;
   transition: background-color .2s cubic-bezier(.2,.8,.2,1), color .2s cubic-bezier(.2,.8,.2,1);
 }
-#tab-today .daily5-tabs button[aria-selected="true"] {
+:is(#tab-today, #tab-personal) .daily5-tabs button[aria-selected="true"] {
   background: var(--panel);
   color: var(--text);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 12%, transparent);
 }
-#tab-today .daily5-tabs button[data-done="true"]::after {
+:is(#tab-today, #tab-personal) .daily5-tabs button[data-done="true"]::after {
   content: "";
   display: inline-block;
   width: 12px; height: 12px;
@@ -72,20 +72,20 @@
   -webkit-mask: var(--icon-check) center / contain no-repeat;
   mask: var(--icon-check) center / contain no-repeat;
 }
-@container today (max-width: 520px) { #tab-today .daily5-tabs button { min-height: 44px; } }
-@media (pointer: coarse) { #tab-today .daily5-tabs button { min-height: 44px; } }
+@container today (max-width: 520px) { :is(#tab-today, #tab-personal) .daily5-tabs button { min-height: 44px; } }
+@media (pointer: coarse) { :is(#tab-today, #tab-personal) .daily5-tabs button { min-height: 44px; } }
 
 /* Shared "panel top row" (small utility icon button beside a meta line). */
-#tab-today .daily3-panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
-#tab-today .today-mini-btn.icon-only { width: 34px; padding: 0; justify-content: center; flex: none; }
+:is(#tab-today, #tab-personal) .daily3-panel-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) .today-mini-btn.icon-only { width: 34px; padding: 0; justify-content: center; flex: none; }
 
 /* ---------- 3. News panel ---------- */
-#tab-today .news-helper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
-#tab-today .news-helper-line { font: var(--t-meta); color: var(--text-2); margin: 0; }
-#tab-today #news-badge { display: none; }
+:is(#tab-today, #tab-personal) .news-helper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+:is(#tab-today, #tab-personal) .news-helper-line { font: var(--t-meta); color: var(--text-2); margin: 0; }
+:is(#tab-today, #tab-personal) #news-badge { display: none; }
 
-#tab-today .news-choices { display: flex; flex-direction: column; gap: 2px; margin: 0; }
-#tab-today .news-choice {
+:is(#tab-today, #tab-personal) .news-choices { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+:is(#tab-today, #tab-personal) .news-choice {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -99,19 +99,19 @@
   cursor: pointer;
   transition: background-color .2s cubic-bezier(.2,.8,.2,1);
 }
-#tab-today .news-choice:hover:not(:disabled) { background: var(--hover); }
-#tab-today .news-choice:disabled { cursor: default; }
-#tab-today .news-choice[aria-pressed="true"] { background: var(--accent-soft); }
-#tab-today .news-choice-headline { font: var(--t-title); color: var(--text); }
-#tab-today .news-choice[aria-pressed="true"] .news-choice-headline { color: var(--accent); }
-#tab-today .news-choice-meta { font: var(--t-meta); color: var(--text-2); }
-#tab-today .news-choice-empty { font: var(--t-body); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .news-choice:hover:not(:disabled) { background: var(--hover); }
+:is(#tab-today, #tab-personal) .news-choice:disabled { cursor: default; }
+:is(#tab-today, #tab-personal) .news-choice[aria-pressed="true"] { background: var(--accent-soft); }
+:is(#tab-today, #tab-personal) .news-choice-headline { font: var(--t-title); color: var(--text); }
+:is(#tab-today, #tab-personal) .news-choice[aria-pressed="true"] .news-choice-headline { color: var(--accent); }
+:is(#tab-today, #tab-personal) .news-choice-meta { font: var(--t-meta); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .news-choice-empty { font: var(--t-body); color: var(--text-2); }
 
 /* Headline doubles as the loading/empty-state line (plain text, no href) —
    :empty hides it when nothing is selected yet but stories exist, so no fake
    headline shows; .news-link-disabled (set by setNewsLinkState) styles the
    loading/empty text as a muted status line instead of a title link. */
-#tab-today #news-headline {
+:is(#tab-today, #tab-personal) #news-headline {
   display: block;
   margin-top: 16px;
   padding-top: 16px;
@@ -120,22 +120,22 @@
   color: var(--text);
   text-decoration: none;
 }
-#tab-today #news-headline:hover { color: var(--accent); text-decoration: underline; }
-#tab-today #news-headline.news-link-disabled { font: var(--t-body); color: var(--text-2); cursor: default; }
-#tab-today #news-headline.news-link-disabled:hover { color: var(--text-2); text-decoration: none; }
-#tab-today #news-headline:empty { display: none; }
-#tab-today #news-more-btn { display: none; }
+:is(#tab-today, #tab-personal) #news-headline:hover { color: var(--accent); text-decoration: underline; }
+:is(#tab-today, #tab-personal) #news-headline.news-link-disabled { font: var(--t-body); color: var(--text-2); cursor: default; }
+:is(#tab-today, #tab-personal) #news-headline.news-link-disabled:hover { color: var(--text-2); text-decoration: none; }
+:is(#tab-today, #tab-personal) #news-headline:empty { display: none; }
+:is(#tab-today, #tab-personal) #news-more-btn { display: none; }
 
-#tab-today #news-details { display: block; margin: 16px 0 0; padding: 0; }
-#tab-today #news-details[hidden] { display: none; }
-#tab-today .news-summary { font: var(--t-body); color: var(--text); margin: 0 0 10px; }
-#tab-today .news-link { margin: 0 0 14px; }
-#tab-today #news-reflect-prompt.fam-reflect-prompt { font: var(--t-label); color: var(--text-2); margin: 0 0 8px; }
-#tab-today #news-reflect-text.fam-reflect-textarea { min-height: 88px; border-radius: 12px; border: 1px solid var(--border); font: var(--t-body); padding: 10px 12px; }
+:is(#tab-today, #tab-personal) #news-details { display: block; margin: 16px 0 0; padding: 0; }
+:is(#tab-today, #tab-personal) #news-details[hidden] { display: none; }
+:is(#tab-today, #tab-personal) .news-summary { font: var(--t-body); color: var(--text); margin: 0 0 10px; }
+:is(#tab-today, #tab-personal) .news-link { margin: 0 0 14px; }
+:is(#tab-today, #tab-personal) #news-reflect-prompt.fam-reflect-prompt { font: var(--t-label); color: var(--text-2); margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) #news-reflect-text.fam-reflect-textarea { min-height: 88px; border-radius: 12px; border: 1px solid var(--border); font: var(--t-body); padding: 10px 12px; }
 
-#tab-today #news-headline:not(.news-link-disabled)::after,
-#tab-today #news-link::after,
-#tab-today .challenge-source a::after {
+:is(#tab-today, #tab-personal) #news-headline:not(.news-link-disabled)::after,
+:is(#tab-today, #tab-personal) #news-link::after,
+:is(#tab-today, #tab-personal) .challenge-source a::after {
   content: "";
   display: inline-block;
   width: 12px; height: 12px;
@@ -147,33 +147,33 @@
 }
 
 /* ---------- 4. Quote panel (flip via display, not 3D transform) ---------- */
-#tab-today .quote-mark { color: var(--text-2); margin: 0 0 10px; display: block; }
-#tab-today .quote-text {
+:is(#tab-today, #tab-personal) .quote-mark { color: var(--text-2); margin: 0 0 10px; display: block; }
+:is(#tab-today, #tab-personal) .quote-text {
   font: 500 20px/1.45 var(--today-font);
   font-style: normal;
   color: var(--text);
   margin: 0 0 10px;
   quotes: none;
 }
-#tab-today .quote-text::before, #tab-today .quote-text::after { content: none; }
-#tab-today .quote-author { font: var(--t-meta); font-style: normal; color: var(--text-2); display: block; margin: 0 0 16px; }
-#tab-today #quote-flip-inner { position: relative; }
-#tab-today .quote-face-back { display: none; }
-#tab-today #quote-flip-inner.flipped .quote-face-front { display: none; }
-#tab-today #quote-flip-inner.flipped .quote-face-back { display: block; }
-#tab-today #quote-reflect-prompt.fam-reflect-prompt { font: var(--t-label); color: var(--text-2); margin: 0 0 8px; }
-#tab-today #quote-reflect-text.fam-reflect-textarea { min-height: 88px; border-radius: 12px; border: 1px solid var(--border); font: var(--t-body); padding: 10px 12px; }
-#tab-today .quote-back-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+:is(#tab-today, #tab-personal) .quote-text::before, :is(#tab-today, #tab-personal) .quote-text::after { content: none; }
+:is(#tab-today, #tab-personal) .quote-author { font: var(--t-meta); font-style: normal; color: var(--text-2); display: block; margin: 0 0 16px; }
+:is(#tab-today, #tab-personal) #quote-flip-inner { position: relative; }
+:is(#tab-today, #tab-personal) .quote-face-back { display: none; }
+:is(#tab-today, #tab-personal) #quote-flip-inner.flipped .quote-face-front { display: none; }
+:is(#tab-today, #tab-personal) #quote-flip-inner.flipped .quote-face-back { display: block; }
+:is(#tab-today, #tab-personal) #quote-reflect-prompt.fam-reflect-prompt { font: var(--t-label); color: var(--text-2); margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) #quote-reflect-text.fam-reflect-textarea { min-height: 88px; border-radius: 12px; border: 1px solid var(--border); font: var(--t-body); padding: 10px 12px; }
+:is(#tab-today, #tab-personal) .quote-back-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 
 /* ---------- 5. Word panel ---------- */
-#tab-today #sat-word { font: 650 26px/1.1 var(--today-font); letter-spacing: -.02em; color: var(--text); margin: 0 0 4px; }
-#tab-today #sat-pos { font: var(--t-meta); font-style: normal; color: var(--text-2); margin: 0 0 8px; }
-#tab-today #sat-def { font: var(--t-body); color: var(--text); margin: 0 0 8px; }
-#tab-today #sat-example { display: block; font: var(--t-body); color: var(--text-2); font-style: normal; margin: 0 0 12px; }
+:is(#tab-today, #tab-personal) #sat-word { font: 650 26px/1.1 var(--today-font); letter-spacing: -.02em; color: var(--text); margin: 0 0 4px; }
+:is(#tab-today, #tab-personal) #sat-pos { font: var(--t-meta); font-style: normal; color: var(--text-2); margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) #sat-def { font: var(--t-body); color: var(--text); margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) #sat-example { display: block; font: var(--t-body); color: var(--text-2); font-style: normal; margin: 0 0 12px; }
 
-#tab-today .fam-sat-placement,
-#tab-today .fam-sat-wordbank,
-#tab-today .fam-sat-quiz {
+:is(#tab-today, #tab-personal) .fam-sat-placement,
+:is(#tab-today, #tab-personal) .fam-sat-wordbank,
+:is(#tab-today, #tab-personal) .fam-sat-quiz {
   background: none;
   border-radius: 0;
   padding: 12px 0 0;
@@ -181,31 +181,31 @@
   border-top: 1px solid var(--border);
   max-height: none;
 }
-#tab-today .fam-sat-placement > summary { font: var(--t-label); color: var(--accent); }
-#tab-today .fam-sat-placement-title,
-#tab-today .fam-sat-task-title,
-#tab-today .fam-wb-quiz-prompt { font: var(--t-label); color: var(--text); margin-bottom: 8px; }
-#tab-today .fam-sat-placement-list,
-#tab-today .fam-sat-options { font: var(--t-body); }
-#tab-today .fam-wb-stats,
-#tab-today .fam-wb-quiz-progress { font: var(--t-meta); color: var(--text-2); }
-#tab-today .fam-wb-row { font: var(--t-body); border-color: var(--border); }
-#tab-today .fam-wb-word { font-weight: 600; }
-#tab-today .fam-wb-state { font: var(--t-meta); color: var(--text-2); }
-#tab-today .fam-wb-quiz-done { font: var(--t-body); color: var(--text-2); }
-#tab-today .fam-sat-feedback { font: var(--t-body); font-weight: 400; }
-#tab-today .fam-sat-footer { margin-top: 16px; }
+:is(#tab-today, #tab-personal) .fam-sat-placement > summary { font: var(--t-label); color: var(--accent); }
+:is(#tab-today, #tab-personal) .fam-sat-placement-title,
+:is(#tab-today, #tab-personal) .fam-sat-task-title,
+:is(#tab-today, #tab-personal) .fam-wb-quiz-prompt { font: var(--t-label); color: var(--text); margin-bottom: 8px; }
+:is(#tab-today, #tab-personal) .fam-sat-placement-list,
+:is(#tab-today, #tab-personal) .fam-sat-options { font: var(--t-body); }
+:is(#tab-today, #tab-personal) .fam-wb-stats,
+:is(#tab-today, #tab-personal) .fam-wb-quiz-progress { font: var(--t-meta); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .fam-wb-row { font: var(--t-body); border-color: var(--border); }
+:is(#tab-today, #tab-personal) .fam-wb-word { font-weight: 600; }
+:is(#tab-today, #tab-personal) .fam-wb-state { font: var(--t-meta); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .fam-wb-quiz-done { font: var(--t-body); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .fam-sat-feedback { font: var(--t-body); font-weight: 400; }
+:is(#tab-today, #tab-personal) .fam-sat-footer { margin-top: 16px; }
 
 /* Weekly word lesson (rendered inside #sat-activity). */
-#tab-today .weekly-word-lesson { margin-bottom: 12px; }
-#tab-today .weekly-word-lesson h3 { font: var(--t-title); color: var(--text); }
-#tab-today .weekly-word-lesson h4 { font: var(--t-label); color: var(--text); }
-#tab-today .weekly-word-lesson p,
-#tab-today .weekly-word-lesson li { font: var(--t-body); color: var(--text); }
-#tab-today .weekly-word-lesson ul { margin: 6px 0; padding-left: 20px; }
+:is(#tab-today, #tab-personal) .weekly-word-lesson { margin-bottom: 12px; }
+:is(#tab-today, #tab-personal) .weekly-word-lesson h3 { font: var(--t-title); color: var(--text); }
+:is(#tab-today, #tab-personal) .weekly-word-lesson h4 { font: var(--t-label); color: var(--text); }
+:is(#tab-today, #tab-personal) .weekly-word-lesson p,
+:is(#tab-today, #tab-personal) .weekly-word-lesson li { font: var(--t-body); color: var(--text); }
+:is(#tab-today, #tab-personal) .weekly-word-lesson ul { margin: 6px 0; padding-left: 20px; }
 
 /* ---------- 6. Shared option-button look (Word / brain teaser / challenge) ---------- */
-#tab-today :is(.quiz-opt, .quiz-option, .fam-sat-opt) {
+:is(#tab-today, #tab-personal) :is(.quiz-opt, .quiz-option, .fam-sat-opt) {
   display: block;
   width: 100%;
   min-height: 44px;
@@ -220,21 +220,21 @@
   cursor: pointer;
   transition: border-color .2s cubic-bezier(.2,.8,.2,1), background-color .2s cubic-bezier(.2,.8,.2,1);
 }
-#tab-today :is(.quiz-opt, .quiz-option, .fam-sat-opt):hover:not(:disabled) { border-color: var(--accent); }
-#tab-today :is(.quiz-opt, .quiz-option, .fam-sat-opt):disabled { cursor: default; }
+:is(#tab-today, #tab-personal) :is(.quiz-opt, .quiz-option, .fam-sat-opt):hover:not(:disabled) { border-color: var(--accent); }
+:is(#tab-today, #tab-personal) :is(.quiz-opt, .quiz-option, .fam-sat-opt):disabled { cursor: default; }
 /* #puzzle-grid-wrap .quiz-option[aria-pressed="true"] in styles.css (legacy,
    pre-dates this redesign) ties this rule's specificity under :is() — the
    #puzzle-grid-wrap anchor on the .quiz-option branch below guarantees this
    wins regardless. */
-#tab-today #puzzle-grid-wrap .quiz-option.correct,
-#tab-today .quiz-opt.correct,
-#tab-today .fam-sat-opt.correct { border-color: var(--c-green); background: color-mix(in srgb, var(--c-green) 10%, var(--panel)); }
-#tab-today #puzzle-grid-wrap .quiz-option.wrong,
-#tab-today .quiz-opt.wrong,
-#tab-today .fam-sat-opt.wrong { border-color: var(--c-red); background: color-mix(in srgb, var(--c-red) 10%, var(--panel)); }
+:is(#tab-today, #tab-personal) #puzzle-grid-wrap .quiz-option.correct,
+:is(#tab-today, #tab-personal) .quiz-opt.correct,
+:is(#tab-today, #tab-personal) .fam-sat-opt.correct { border-color: var(--c-green); background: color-mix(in srgb, var(--c-green) 10%, var(--panel)); }
+:is(#tab-today, #tab-personal) #puzzle-grid-wrap .quiz-option.wrong,
+:is(#tab-today, #tab-personal) .quiz-opt.wrong,
+:is(#tab-today, #tab-personal) .fam-sat-opt.wrong { border-color: var(--c-red); background: color-mix(in srgb, var(--c-red) 10%, var(--panel)); }
 /* Check icon is scoped to the news-data/SAT challenge options only — the
    Word panel and brain teaser correct states are color-only, per spec. */
-#tab-today .quiz-option.correct::after {
+:is(#tab-today, #tab-personal) .quiz-option.correct::after {
   content: "";
   display: inline-block;
   width: 14px; height: 14px;
@@ -244,51 +244,51 @@
   -webkit-mask: var(--icon-check) center / contain no-repeat;
   mask: var(--icon-check) center / contain no-repeat;
 }
-#tab-today .challenge-opt-letter { font: var(--t-label); color: var(--text-2); }
-#tab-today .quiz-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-@container today (max-width: 520px) { #tab-today .quiz-options { grid-template-columns: 1fr; } }
+:is(#tab-today, #tab-personal) .challenge-opt-letter { font: var(--t-label); color: var(--text-2); }
+:is(#tab-today, #tab-personal) .quiz-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@container today (max-width: 520px) { :is(#tab-today, #tab-personal) .quiz-options { grid-template-columns: 1fr; } }
 
-#tab-today .quiz-feedback { font: var(--t-body); font-weight: 400; margin-top: 12px; }
-#tab-today .fam-bt-hint { font: var(--t-tag); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; margin-right: 4px; }
+:is(#tab-today, #tab-personal) .quiz-feedback { font: var(--t-body); font-weight: 400; margin-top: 12px; }
+:is(#tab-today, #tab-personal) .fam-bt-hint { font: var(--t-tag); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 6px; margin-right: 4px; }
 
 /* ---------- 7. Challenge region: head + day chips ---------- */
-#tab-today .challenge-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
-#tab-today .challenge-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2); font: var(--t-tag); white-space: nowrap; }
-#tab-today .challenge-chip.is-today { background: var(--panel); color: var(--text); border-color: var(--text); }
+:is(#tab-today, #tab-personal) .challenge-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+:is(#tab-today, #tab-personal) .challenge-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2); font: var(--t-tag); white-space: nowrap; }
+:is(#tab-today, #tab-personal) .challenge-chip.is-today { background: var(--panel); color: var(--text); border-color: var(--text); }
 
 /* ---------- 8. Puzzle header + status ---------- */
-#tab-today .puzzle-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
-#tab-today .puzzle-icon { display: inline-flex; color: var(--text-2); flex: none; }
-#tab-today .puzzle-icon svg { display: block; }
-#tab-today .puzzle-title { font: var(--t-title); color: var(--text); }
-#tab-today .puzzle-status { font: var(--t-meta); color: var(--text-2); margin: 9px 0 0; font-weight: inherit; }
-#tab-today .puzzle-actions .today-mini-btn,
-#tab-today .puzzle-actions .btn-primary { min-height: 40px; }
-#tab-today .today-band-learn .btn-primary { font: var(--t-label); min-height: 40px; padding: 0 18px; border-radius: 10px; }
+:is(#tab-today, #tab-personal) .puzzle-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) .puzzle-icon { display: inline-flex; color: var(--text-2); flex: none; }
+:is(#tab-today, #tab-personal) .puzzle-icon svg { display: block; }
+:is(#tab-today, #tab-personal) .puzzle-title { font: var(--t-title); color: var(--text); }
+:is(#tab-today, #tab-personal) .puzzle-status { font: var(--t-meta); color: var(--text-2); margin: 9px 0 0; font-weight: inherit; }
+:is(#tab-today, #tab-personal) .puzzle-actions .today-mini-btn,
+:is(#tab-today, #tab-personal) .puzzle-actions .btn-primary { min-height: 40px; }
+:is(#tab-today, #tab-personal) .today-band-learn .btn-primary { font: var(--t-label); min-height: 40px; padding: 0 18px; border-radius: 10px; }
 
 /* ---------- 9. News-data / SAT academic challenge ---------- */
-#tab-today .challenge-chart { width: 100%; border-collapse: collapse; margin: 14px 0 4px; }
-#tab-today .challenge-chart caption { font: var(--t-label); color: var(--text); text-align: left; margin-bottom: 10px; }
-#tab-today .challenge-chart th { font: var(--t-body); font-weight: 500; color: var(--text); text-align: left; width: 38%; padding: 6px 12px 6px 0; vertical-align: middle; }
-#tab-today .challenge-chart td { padding: 6px 0; vertical-align: middle; }
-#tab-today .challenge-bar-row { display: flex; align-items: center; gap: 8px; }
-#tab-today .challenge-bar { flex: 1; display: block; height: 8px; border-radius: 999px; background: var(--grid); overflow: hidden; }
-#tab-today .challenge-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--text); }
-#tab-today .challenge-bar-value { flex: none; font: var(--t-mono); color: var(--text-2); font-variant-numeric: tabular-nums; }
-#tab-today .challenge-source { font: var(--t-meta); color: var(--text-2); margin: 10px 0 0; }
-#tab-today .challenge-source a { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
-#tab-today .challenge-source a:hover { color: var(--accent); }
-#tab-today .challenge-passage { font: var(--t-body); color: var(--text); margin: 12px 0; }
-#tab-today .challenge-question { font: var(--t-title); color: var(--text); margin: 14px 0 10px; }
-#tab-today #academic-feedback { font: var(--t-body); color: var(--text); margin-top: 12px; }
-#tab-today .challenge-explain { font: var(--t-meta); color: var(--text-2); margin-top: 6px; }
+:is(#tab-today, #tab-personal) .challenge-chart { width: 100%; border-collapse: collapse; margin: 14px 0 4px; }
+:is(#tab-today, #tab-personal) .challenge-chart caption { font: var(--t-label); color: var(--text); text-align: left; margin-bottom: 10px; }
+:is(#tab-today, #tab-personal) .challenge-chart th { font: var(--t-body); font-weight: 500; color: var(--text); text-align: left; width: 38%; padding: 6px 12px 6px 0; vertical-align: middle; }
+:is(#tab-today, #tab-personal) .challenge-chart td { padding: 6px 0; vertical-align: middle; }
+:is(#tab-today, #tab-personal) .challenge-bar-row { display: flex; align-items: center; gap: 8px; }
+:is(#tab-today, #tab-personal) .challenge-bar { flex: 1; display: block; height: 8px; border-radius: 999px; background: var(--grid); overflow: hidden; }
+:is(#tab-today, #tab-personal) .challenge-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--text); }
+:is(#tab-today, #tab-personal) .challenge-bar-value { flex: none; font: var(--t-mono); color: var(--text-2); font-variant-numeric: tabular-nums; }
+:is(#tab-today, #tab-personal) .challenge-source { font: var(--t-meta); color: var(--text-2); margin: 10px 0 0; }
+:is(#tab-today, #tab-personal) .challenge-source a { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:is(#tab-today, #tab-personal) .challenge-source a:hover { color: var(--accent); }
+:is(#tab-today, #tab-personal) .challenge-passage { font: var(--t-body); color: var(--text); margin: 12px 0; }
+:is(#tab-today, #tab-personal) .challenge-question { font: var(--t-title); color: var(--text); margin: 14px 0 10px; }
+:is(#tab-today, #tab-personal) #academic-feedback { font: var(--t-body); color: var(--text); margin-top: 12px; }
+:is(#tab-today, #tab-personal) .challenge-explain { font: var(--t-meta); color: var(--text-2); margin-top: 6px; }
 
 /* ---------- 10. Mental math (Wed) ---------- */
-#tab-today .challenge-mental-math { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
-#tab-today .challenge-mental-math h3 { font: var(--t-title); color: var(--text); margin: 0 0 8px; }
-#tab-today .challenge-mental-math p { font: var(--t-body); color: var(--text); margin: 0 0 10px; }
-#tab-today .challenge-mental-math label { display: flex; align-items: center; gap: 8px; font: var(--t-label); color: var(--text-2); margin: 0 0 10px; }
-#tab-today .challenge-mental-math input {
+:is(#tab-today, #tab-personal) .challenge-mental-math { margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid var(--border); }
+:is(#tab-today, #tab-personal) .challenge-mental-math h3 { font: var(--t-title); color: var(--text); margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) .challenge-mental-math p { font: var(--t-body); color: var(--text); margin: 0 0 10px; }
+:is(#tab-today, #tab-personal) .challenge-mental-math label { display: flex; align-items: center; gap: 8px; font: var(--t-label); color: var(--text-2); margin: 0 0 10px; }
+:is(#tab-today, #tab-personal) .challenge-mental-math input {
   min-height: 40px;
   width: 130px;
   padding: 0 12px;
@@ -299,12 +299,12 @@
   font: var(--t-mono);
   font-variant-numeric: tabular-nums;
 }
-#tab-today .challenge-mental-math #mental-math-feedback { font: var(--t-body); color: var(--text); margin: 10px 0 0; }
+:is(#tab-today, #tab-personal) .challenge-mental-math #mental-math-feedback { font: var(--t-body); color: var(--text); margin: 10px 0 0; }
 
 /* ---------- 11. Sudoku / crossword grids ---------- */
-#tab-today .sudoku-cell,
-#tab-today .crossword-cell input,
-#tab-today .sudoku-cell input {
+:is(#tab-today, #tab-personal) .sudoku-cell,
+:is(#tab-today, #tab-personal) .crossword-cell input,
+:is(#tab-today, #tab-personal) .sudoku-cell input {
   font: var(--t-title);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -314,46 +314,46 @@
 /* Documented exception: at 28px (24px narrow) the crossword cell has no
    room for an 11.5px --t-tag clue number, so it keeps the pre-existing 8px
    size rather than the type scale. */
-#tab-today .crossword-cell > span { font-size: 8px; font-weight: 600; font-family: var(--today-font); }
-#tab-today .puzzle-clues h4 { font: var(--t-label); color: var(--text); text-transform: capitalize; }
-#tab-today .crossword-clue { font: var(--t-meta); }
+:is(#tab-today, #tab-personal) .crossword-cell > span { font-size: 8px; font-weight: 600; font-family: var(--today-font); }
+:is(#tab-today, #tab-personal) .puzzle-clues h4 { font: var(--t-label); color: var(--text); text-transform: capitalize; }
+:is(#tab-today, #tab-personal) .crossword-clue { font: var(--t-meta); }
 
 /* ---------- 12. Brain teaser (Mon–Tue) ---------- */
-#tab-today .bt-head { display: flex; justify-content: flex-end; margin: 0 0 8px; }
-#tab-today .fam-bt-progress { font: var(--t-tag); color: var(--text-2); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; height: 26px; padding: 0 10px; display: inline-flex; align-items: center; }
-#tab-today .quiz-question { font: var(--t-title); color: var(--text); margin: 0 0 12px; }
-#tab-today #daily5-quiz-done { display: flex; align-items: center; gap: 6px; font: var(--t-body); color: var(--text-2); }
-#tab-today #daily5-quiz-done svg { flex: none; color: var(--c-green); }
+:is(#tab-today, #tab-personal) .bt-head { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+:is(#tab-today, #tab-personal) .fam-bt-progress { font: var(--t-tag); color: var(--text-2); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; height: 26px; padding: 0 10px; display: inline-flex; align-items: center; }
+:is(#tab-today, #tab-personal) .quiz-question { font: var(--t-title); color: var(--text); margin: 0 0 12px; }
+:is(#tab-today, #tab-personal) #daily5-quiz-done { display: flex; align-items: center; gap: 6px; font: var(--t-body); color: var(--text-2); }
+:is(#tab-today, #tab-personal) #daily5-quiz-done svg { flex: none; color: var(--c-green); }
 
 /* A zero streak invites instead of reporting zero (setStreakDisplays toggles .is-zero). */
-#tab-today .daily5-streak .streak-zero { display: none; }
-#tab-today .daily5-streak.is-zero .streak-zero { display: inline; }
-#tab-today .daily5-streak.is-zero .streak-flame,
-#tab-today .daily5-streak.is-zero .streak-count { display: none; }
+:is(#tab-today, #tab-personal) .daily5-streak .streak-zero { display: none; }
+:is(#tab-today, #tab-personal) .daily5-streak.is-zero .streak-zero { display: inline; }
+:is(#tab-today, #tab-personal) .daily5-streak.is-zero .streak-flame,
+:is(#tab-today, #tab-personal) .daily5-streak.is-zero .streak-count { display: none; }
 
 /* Family Rings activity tiles. The accessible tablist stays separate from
    Challenge; its three mounted panels preserve every draft and interaction. */
-#tab-today .fr-learning-tiles { display: grid; grid-template-columns: 3fr 1.2fr; gap: 16px; }
-#tab-today .fr-learning-tiles .daily5-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 0; padding: 0; border: 0; background: none; border-radius: 0; }
-#tab-today .fr-learning-tiles :is(.daily5-tabs button,.fr-challenge-tile) { display: flex; align-items: center; gap: 14px; padding: 14px 18px; min-height: 88px; background: var(--fr-card); color: var(--fr-ink); border: 0; border-radius: 24px; box-shadow: var(--fr-shadow); text-align: left; cursor: pointer; font-family: inherit; }
-#tab-today .fr-learning-tiles button[aria-selected="true"] { box-shadow: var(--fr-shadow); }
-#tab-today .fr-learning-tiles .daily5-tabs button::after { content: none; }
-#tab-today .fr-learning-tiles button:hover { background: var(--fr-card-2); }
-#tab-today .fr-learning-ring { display: block; position: relative; width: 44px; height: 44px; flex: none; }
-#tab-today .fr-learning-tiles [aria-selected="true"] .fr-learning-ring::after {
+:is(#tab-today, #tab-personal) .fr-learning-tiles { display: grid; grid-template-columns: 3fr 1.2fr; gap: 16px; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles .daily5-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles :is(.daily5-tabs button,.fr-challenge-tile) { display: flex; align-items: center; gap: 14px; padding: 14px 18px; min-height: 88px; background: var(--fr-card); color: var(--fr-ink); border: 0; border-radius: 24px; box-shadow: var(--fr-shadow); text-align: left; cursor: pointer; font-family: inherit; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles button[aria-selected="true"] { box-shadow: var(--fr-shadow); }
+:is(#tab-today, #tab-personal) .fr-learning-tiles .daily5-tabs button::after { content: none; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles button:hover { background: var(--fr-card-2); }
+:is(#tab-today, #tab-personal) .fr-learning-ring { display: block; position: relative; width: 44px; height: 44px; flex: none; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles [aria-selected="true"] .fr-learning-ring::after {
   content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%;
   top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--fr-you);
 }
-#tab-today .fr-learning-tiles b { display: block; font-size: 16px; font-weight: 700; }
-#tab-today .fr-learning-tiles small { display: block; font-size: 12px; font-weight: 400; color: var(--fr-ink-2); margin-top: 2px; }
-#tab-today .today-daily3 .today-section-head { margin-bottom: 8px; }
-#tab-today .today-daily3 .daily5-panel { margin-top: 16px; }
-#tab-today .today-challenge .challenge-chip-row { margin: 12px 0; }
-#tab-today .streak-flame { color: var(--fr-d3); }
+:is(#tab-today, #tab-personal) .fr-learning-tiles b { display: block; font-size: 16px; font-weight: 700; }
+:is(#tab-today, #tab-personal) .fr-learning-tiles small { display: block; font-size: 12px; font-weight: 400; color: var(--fr-ink-2); margin-top: 2px; }
+:is(#tab-today, #tab-personal) .today-daily3 .today-section-head { margin-bottom: 8px; }
+:is(#tab-today, #tab-personal) .today-daily3 .daily5-panel { margin-top: 16px; }
+:is(#tab-today, #tab-personal) .today-challenge .challenge-chip-row { margin: 12px 0; }
+:is(#tab-today, #tab-personal) .streak-flame { color: var(--fr-d3); }
 @container today (max-width: 700px) {
-  #tab-today .fr-learning-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-  #tab-today .fr-learning-tiles .daily5-tabs { display: contents; }
-  #tab-today .fr-learning-tiles :is(.daily5-tabs button,.fr-challenge-tile) { padding: 14px; min-height: 76px; border-radius: 20px; gap: 10px; }
+  :is(#tab-today, #tab-personal) .fr-learning-tiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  :is(#tab-today, #tab-personal) .fr-learning-tiles .daily5-tabs { display: contents; }
+  :is(#tab-today, #tab-personal) .fr-learning-tiles :is(.daily5-tabs button,.fr-challenge-tile) { padding: 14px; min-height: 76px; border-radius: 20px; gap: 10px; }
 }
 
 /* Clue hints and optional recall practice stay beside the puzzle. */

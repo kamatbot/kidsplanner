@@ -1,13 +1,13 @@
 /* Family Rings · seed 19a71449. The reference values live in
    docs/design/family-rings/today-reference.html. */
-#tab-today {
+:is(#tab-today, #tab-personal) {
   container: today / inline-size;
   /* Keep absolute screen-reader labels inside the scrolling Today panel. */
   position: relative;
   width: 100%; min-width: 0; max-width: 1440px; margin: 0 auto; padding-bottom: 40px;
   color: var(--fr-ink); font: var(--t-body);
 }
-:is(#tab-today, #family-actions-dialog) {
+:is(:is(#tab-today, #tab-personal), #family-actions-dialog) {
   --today-font: "Geist", system-ui, -apple-system, sans-serif;
   --today-mono: var(--today-font);
   --t-h2: 700 20px/1.25 var(--today-font);
@@ -20,37 +20,37 @@
   --t-tag: 700 10px/1.2 var(--today-font);
   --t-mono: 500 12px/1.4 var(--today-font);
 }
-#tab-today.active { display: flex; flex-direction: column; gap: 20px; }
-#tab-today:not(.active) { display: none; }
-#tab-today [hidden], #family-actions-dialog [hidden] { display: none !important; }
-#tab-today .daily5-panel[hidden] { display: none; }
-.app-shell:has(#tab-today.active) .main-content { scrollbar-gutter: stable; }
-#tab-today :is(h2,h3,h4,p) { margin: 0; }
-#tab-today .today-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
-#tab-today .today-greeting { font: 700 30px/1.15 var(--today-font); letter-spacing: -.02em; margin: 0; }
-#tab-today .today-summary { margin-top: 6px; font: var(--t-body); color: var(--fr-ink-2); }
-#tab-today .today-summary > span:not(:empty) ~ span:not(:empty)::before { content: " · "; }
-#tab-today .today-summary .is-overdue { color: var(--fr-danger); }
-#tab-today .today-sync-status { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--fr-rule); border-radius: 999px; background: var(--fr-card); color: var(--fr-ink-2); font-size: 12px; }
-#tab-today .today-sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-teal); flex: none; }
-#tab-today .today-sync-dot.is-stale { background: var(--fr-fams); }
-#tab-today .today-sync-dot.is-never { background: transparent; border: 1px solid var(--fr-ink-2); }
-#tab-today :is(.fr-hero,.fr-kid-card,.today-agenda-card,.today-region,.today-setup-card,.today-homework-card) { background: var(--fr-card); border: 0; border-radius: 24px; box-shadow: var(--fr-shadow); }
-#tab-today .today-section-head { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 32px; flex-wrap: wrap; }
-#tab-today .today-section-head h2 { font: 600 12px/1.4 var(--today-font); color: var(--fr-ink-2); letter-spacing: .08em; text-transform: uppercase; }
-#tab-today .today-section-head h3 { font: var(--t-title); }
-#tab-today .today-section-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-#tab-today .today-icon { flex: none; }
-:is(#tab-today,#family-actions-dialog) .today-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--fr-you-ink); text-decoration: none; font: 600 14px/1.4 var(--today-font); cursor: pointer; }
-:is(#tab-today,#family-actions-dialog) .today-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-:is(#tab-today,#family-actions-dialog) .today-mini-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--fr-rule); border-radius: 999px; background: var(--fr-card); color: var(--fr-you-ink); font: var(--t-label); cursor: pointer; }
-#tab-today .today-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-#tab-today :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--fr-you); outline-offset: 2px; }
-#tab-today .today-empty { color: var(--fr-ink-2); font: var(--t-meta); padding-top: 8px; }
+:is(#tab-today, #tab-personal).active { display: flex; flex-direction: column; gap: 20px; }
+:is(#tab-today, #tab-personal):not(.active) { display: none; }
+:is(#tab-today, #tab-personal) [hidden], #family-actions-dialog [hidden] { display: none !important; }
+:is(#tab-today, #tab-personal) .daily5-panel[hidden] { display: none; }
+.app-shell:has(:is(#tab-today, #tab-personal).active) .main-content { scrollbar-gutter: stable; }
+:is(#tab-today, #tab-personal) :is(h2,h3,h4,p) { margin: 0; }
+:is(#tab-today, #tab-personal) .today-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
+:is(#tab-today, #tab-personal) .today-greeting { font: 700 30px/1.15 var(--today-font); letter-spacing: -.02em; margin: 0; }
+:is(#tab-today, #tab-personal) .today-summary { margin-top: 6px; font: var(--t-body); color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .today-summary > span:not(:empty) ~ span:not(:empty)::before { content: " · "; }
+:is(#tab-today, #tab-personal) .today-summary .is-overdue { color: var(--fr-danger); }
+:is(#tab-today, #tab-personal) .today-sync-status { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--fr-rule); border-radius: 999px; background: var(--fr-card); color: var(--fr-ink-2); font-size: 12px; }
+:is(#tab-today, #tab-personal) .today-sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-teal); flex: none; }
+:is(#tab-today, #tab-personal) .today-sync-dot.is-stale { background: var(--fr-fams); }
+:is(#tab-today, #tab-personal) .today-sync-dot.is-never { background: transparent; border: 1px solid var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) :is(.fr-hero,.fr-kid-card,.today-agenda-card,.today-region,.today-setup-card,.today-homework-card) { background: var(--fr-card); border: 0; border-radius: 24px; box-shadow: var(--fr-shadow); }
+:is(#tab-today, #tab-personal) .today-section-head { display: flex; align-items: center; gap: 10px; margin: 0; min-height: 32px; flex-wrap: wrap; }
+:is(#tab-today, #tab-personal) .today-section-head h2 { font: 600 12px/1.4 var(--today-font); color: var(--fr-ink-2); letter-spacing: .08em; text-transform: uppercase; }
+:is(#tab-today, #tab-personal) .today-section-head h3 { font: var(--t-title); }
+:is(#tab-today, #tab-personal) .today-section-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+:is(#tab-today, #tab-personal) .today-icon { flex: none; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--fr-you-ink); text-decoration: none; font: 600 14px/1.4 var(--today-font); cursor: pointer; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-mini-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--fr-rule); border-radius: 999px; background: var(--fr-card); color: var(--fr-you-ink); font: var(--t-label); cursor: pointer; }
+:is(#tab-today, #tab-personal) .today-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+:is(#tab-today, #tab-personal) :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible { outline: 2px solid var(--fr-you); outline-offset: 2px; }
+:is(#tab-today, #tab-personal) .today-empty { color: var(--fr-ink-2); font: var(--t-meta); padding-top: 8px; }
 
 /* Parent hero and the same role-scoped action list on kid Today. */
-#tab-today .fr-hero { display: grid; grid-template-columns: 250px minmax(0,1fr); align-items: center; padding: 22px 26px 22px 20px; min-height: 232px; margin: 0; }
-#tab-today .fr-you-ring { position: relative; width: 188px; height: 188px; margin: 0 auto; }
+:is(#tab-today, #tab-personal) .fr-hero { display: grid; grid-template-columns: 250px minmax(0,1fr); align-items: center; padding: 22px 26px 22px 20px; min-height: 232px; margin: 0; }
+:is(#tab-today, #tab-personal) .fr-you-ring { position: relative; width: 188px; height: 188px; margin: 0 auto; }
 .fr-ring { display: block; max-width: 100%; overflow: visible; }
 .fr-ring-track { stroke-opacity: var(--fr-track); }
 .fr-ring-fill { transition: stroke-dasharray 700ms cubic-bezier(.2,.8,.2,1); }
@@ -58,155 +58,155 @@
 .fr-ring-completed { animation: fr-glow 600ms ease-out; }
 @keyframes fr-spark { from { opacity: .9; } to { opacity: 0; } }
 @keyframes fr-glow { 40% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c-teal) 35%, transparent)); } }
-#tab-today .fr-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; }
-#tab-today .fr-ring-center b { font-size: 64px; font-weight: 800; letter-spacing: -.04em; line-height: .95; }
-#tab-today .fr-ring-center span { font-size: 13px; font-weight: 600; color: var(--fr-you-ink); margin-top: 4px; }
-#tab-today .fr-ring-center small { font-size: 11px; color: var(--fr-ink-2); margin-top: 4px; }
-#tab-today .fr-hero-actions { min-width: 0; }
-#tab-today #today-actions-count { margin-left: auto; }
-:is(#tab-today,#family-actions-dialog) .today-action-row { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 14px; min-height: 70px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--fr-rule); background: transparent; border-radius: 0; margin: 0; }
-:is(#tab-today,#family-actions-dialog) .today-action-row:last-child { border-bottom: 0; }
-:is(#tab-today,#family-actions-dialog) .today-action-done { color: var(--fr-you-ink); border-color: var(--fr-you); }
-:is(#tab-today,#family-actions-dialog) .today-action-lead { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
-:is(#tab-today,#family-actions-dialog) .today-action-lead .kid-profile-avatar { width: 40px; height: 40px; font-size: 15px; }
+:is(#tab-today, #tab-personal) .fr-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; }
+:is(#tab-today, #tab-personal) .fr-ring-center b { font-size: 64px; font-weight: 800; letter-spacing: -.04em; line-height: .95; }
+:is(#tab-today, #tab-personal) .fr-ring-center span { font-size: 13px; font-weight: 600; color: var(--fr-you-ink); margin-top: 4px; }
+:is(#tab-today, #tab-personal) .fr-ring-center small { font-size: 11px; color: var(--fr-ink-2); margin-top: 4px; }
+:is(#tab-today, #tab-personal) .fr-hero-actions { min-width: 0; }
+:is(#tab-today, #tab-personal) #today-actions-count { margin-left: auto; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-row { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; align-items: center; gap: 14px; min-height: 70px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--fr-rule); background: transparent; border-radius: 0; margin: 0; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-row:last-child { border-bottom: 0; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-done { color: var(--fr-you-ink); border-color: var(--fr-you); }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-lead { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-lead .kid-profile-avatar { width: 40px; height: 40px; font-size: 15px; }
 .fr-family-badge { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--fr-you); color: var(--fr-on-you); font-weight: 800; }
-:is(#tab-today,#family-actions-dialog) .today-action-body { min-width: 0; }
-:is(#tab-today,#family-actions-dialog) .today-action-title { font: var(--t-title-lg); letter-spacing: -.01em; color: var(--fr-ink); overflow-wrap: anywhere; }
-:is(#tab-today,#family-actions-dialog) .today-action-meta { display: flex; flex-wrap: wrap; gap: 0; color: var(--fr-ink-2); font: var(--t-meta); margin-top: 3px; }
-:is(#tab-today,#family-actions-dialog) .today-action-meta > span { border: 0; padding: 0; background: none; font: inherit; color: inherit; }
-:is(#tab-today,#family-actions-dialog) .today-action-meta > span + span::before { content: " · "; white-space: pre; }
-:is(#tab-today,#family-actions-dialog) .today-action-due.overdue { color: var(--fr-danger); }
-:is(#tab-today,#family-actions-dialog) .today-action-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-:is(#tab-today,#family-actions-dialog) .today-review-btn { min-height: 40px; padding: 0 18px; border-radius: 999px; white-space: nowrap; }
-:is(#tab-today,#family-actions-dialog) .today-action-notes { font: var(--t-meta); color: var(--fr-ink-2); }
-#tab-today .today-actions-footer { margin-top: 4px; }
-#tab-today .today-actions-empty { padding: 20px 0; color: var(--fr-ink-2); }
-#tab-today .today-actions-empty strong { color: var(--fr-ink); font-size: 20px; }
-#tab-today .today-actions-empty p { margin: 4px 0; }
-#tab-today .today-actions-empty.today-calm-state { padding: 18px 0; }
-#tab-today .today-calm-line { color: var(--fr-ink); font-size: 16px; font-weight: 600; line-height: 1.4; margin: 0 0 6px; }
-#tab-today .today-calm-tomorrow { color: var(--fr-ink-2); font: var(--t-meta); line-height: 1.4; margin: 0 0 12px; }
-#tab-today .fr-composer-wrap { grid-column: 1 / -1; }
-#tab-today .today-action-composer { margin-top: 16px; padding: 18px; background: var(--fr-card-2); border: 1px solid var(--fr-rule); border-radius: 12px; }
-#tab-today .today-setup-card { padding: 24px; margin: 0; }
-#tab-today .today-setup-header h2 { font: var(--t-h2); }
-#tab-today #today-setup-progress { display: inline-flex; align-items: center; margin-left: 8px; padding: 4px 10px; border-radius: 999px; background: var(--fr-you-soft); color: var(--fr-you-ink); font: 600 12px/1.4 var(--today-font); letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
-#tab-today #today-setup-progress:empty { display: none; }
-#tab-today .today-setup-header p { color: var(--fr-ink-2); margin-top: 6px; }
-#tab-today #hermes-operator-cases-card { margin: 0; padding: 16px 20px; border: 0; border-radius: 24px; background: var(--fr-card); box-shadow: var(--fr-shadow); }
-#tab-today #hermes-operator-cases-card .hermes-op-header h2 { font: var(--t-title); }
-#tab-today #hermes-operator-cases-card .hermes-op-header p { font: var(--t-meta); }
-#tab-today.fr-kid-today #hermes-operator-cases-card { display: none; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-body { min-width: 0; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-title { font: var(--t-title-lg); letter-spacing: -.01em; color: var(--fr-ink); overflow-wrap: anywhere; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-meta { display: flex; flex-wrap: wrap; gap: 0; color: var(--fr-ink-2); font: var(--t-meta); margin-top: 3px; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-meta > span { border: 0; padding: 0; background: none; font: inherit; color: inherit; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-meta > span + span::before { content: " · "; white-space: pre; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-due.overdue { color: var(--fr-danger); }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-review-btn { min-height: 40px; padding: 0 18px; border-radius: 999px; white-space: nowrap; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-notes { font: var(--t-meta); color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .today-actions-footer { margin-top: 4px; }
+:is(#tab-today, #tab-personal) .today-actions-empty { padding: 20px 0; color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .today-actions-empty strong { color: var(--fr-ink); font-size: 20px; }
+:is(#tab-today, #tab-personal) .today-actions-empty p { margin: 4px 0; }
+:is(#tab-today, #tab-personal) .today-actions-empty.today-calm-state { padding: 18px 0; }
+:is(#tab-today, #tab-personal) .today-calm-line { color: var(--fr-ink); font-size: 16px; font-weight: 600; line-height: 1.4; margin: 0 0 6px; }
+:is(#tab-today, #tab-personal) .today-calm-tomorrow { color: var(--fr-ink-2); font: var(--t-meta); line-height: 1.4; margin: 0 0 12px; }
+:is(#tab-today, #tab-personal) .fr-composer-wrap { grid-column: 1 / -1; }
+:is(#tab-today, #tab-personal) .today-action-composer { margin-top: 16px; padding: 18px; background: var(--fr-card-2); border: 1px solid var(--fr-rule); border-radius: 12px; }
+:is(#tab-today, #tab-personal) .today-setup-card { padding: 24px; margin: 0; }
+:is(#tab-today, #tab-personal) .today-setup-header h2 { font: var(--t-h2); }
+:is(#tab-today, #tab-personal) #today-setup-progress { display: inline-flex; align-items: center; margin-left: 8px; padding: 4px 10px; border-radius: 999px; background: var(--fr-you-soft); color: var(--fr-you-ink); font: 600 12px/1.4 var(--today-font); letter-spacing: 0; white-space: nowrap; vertical-align: middle; }
+:is(#tab-today, #tab-personal) #today-setup-progress:empty { display: none; }
+:is(#tab-today, #tab-personal) .today-setup-header p { color: var(--fr-ink-2); margin-top: 6px; }
+:is(#tab-today, #tab-personal) #hermes-operator-cases-card { margin: 0; padding: 16px 20px; border: 0; border-radius: 24px; background: var(--fr-card); box-shadow: var(--fr-shadow); }
+:is(#tab-today, #tab-personal) #hermes-operator-cases-card .hermes-op-header h2 { font: var(--t-title); }
+:is(#tab-today, #tab-personal) #hermes-operator-cases-card .hermes-op-header p { font: var(--t-meta); }
+:is(#tab-today, #tab-personal).fr-kid-today #hermes-operator-cases-card { display: none; }
 .fr-ring-skeleton { width: 100%; height: 100%; border: 18px solid var(--fr-you-soft); border-radius: 50%; }
 .fr-ring-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fr-ink-2); }
 .fr-row-skeleton { height: 50px; margin: 12px 0; background: var(--fr-card-2); border-radius: 12px; }
 
 /* Fixed metric colors, with profile color confined to identity badges. */
-#tab-today .fr-kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
-#tab-today .fr-kid-card { padding: 18px; min-width: 0; display: grid; gap: 12px; }
-#tab-today .fr-kid-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#tab-today .fr-kid-identity { display: flex; align-items: center; gap: 12px; border: 0; background: none; color: var(--fr-ink); padding: 0; min-height: 34px; cursor: pointer; text-align: left; }
-#tab-today .fr-kid-identity b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
-#tab-today .fr-kid-identity .kid-profile-avatar { width: 34px; height: 34px; font-size: 14px; flex: none; }
-#tab-today .fr-kid-chip { margin-left: auto; border-radius: 999px; font-size: 12px; font-weight: 600; padding: 6px 12px; }
-#tab-today .fr-kid-chip.is-overdue { color: var(--fr-danger); background: color-mix(in srgb,var(--fr-danger) 10%,transparent); }
-#tab-today .fr-kid-chip.is-due { color: var(--fr-hw-ink); background: var(--fr-hw-soft); }
-#tab-today .fr-kid-chip.is-clear { color: var(--fr-d3-ink); background: var(--fr-d3-soft); }
-#tab-today .fr-kid-body { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 14px; align-items: center; }
-#tab-today .fr-kid-rings { border: 0; padding: 0; width: 120px; height: 120px; background: none; cursor: pointer; }
-#tab-today .fr-kid-rings svg { width: 120px; height: 120px; }
-#tab-today .fr-kid-stats { display: grid; gap: 0; min-width: 0; }
-#tab-today .fr-stat { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 8px; align-items: baseline; padding: 0; border: 0; background: none; text-align: left; font-family: inherit; cursor: pointer; min-height: 44px; width: 100%; }
-#tab-today .fr-stat b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
-#tab-today .fr-stat span { font-size: 13px; font-weight: 400; line-height: 1.3; color: var(--fr-ink-2); }
-#tab-today .fr-stat em { font-style: normal; color: var(--fr-hab-ink); font-weight: 600; }
-#tab-today .fr-stat-note { white-space: nowrap; }
-#tab-today .fr-stat-hw b { color: var(--fr-hw-ink); }
-#tab-today .fr-stat-d3 b { color: var(--fr-d3-ink); }
-#tab-today .fr-stat-hab b { color: var(--fr-hab-ink); }
-#tab-today .fr-habit-details { position: relative; min-width: 0; }
-#tab-today .fr-habit-details summary { list-style: none; }
-#tab-today .fr-habit-details summary::-webkit-details-marker { display: none; }
-#tab-today .fr-habit-popover { position: absolute; z-index: 12; right: 0; top: 100%; width: min(320px,70cqw); padding: 16px; background: var(--fr-card); border: 1px solid var(--fr-rule); border-radius: 16px; box-shadow: var(--fr-shadow); }
-#tab-today .habit-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
-#tab-today .habit-title { min-width: 0; flex: 1; }
-#tab-today .habit-check { width: 44px; height: 44px; border: 1px solid var(--fr-hab); border-radius: 50%; flex: none; background: var(--fr-card); }
-#tab-today .habit-check.done { background: var(--fr-hab); color: var(--fr-card); }
-#tab-today .habit-kid { display: none; }
-#tab-today .habit-streak { color: var(--fr-hab-ink); }
-#tab-today .fr-kid-fams { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--fr-rule); text-decoration: none; color: var(--fr-ink); }
-#tab-today .fr-kid-fams b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
-#tab-today .fr-kid-fams small { font-size: 13px; font-weight: 600; color: var(--fr-ink-2); }
-#tab-today .fr-kid-fams > span:last-child { font-size: 12px; color: var(--fr-ink-2); }
-#tab-today .fr-fams-bar { flex: 1; min-width: 50px; height: 8px; border-radius: 999px; background: var(--fr-fams-soft); overflow: hidden; }
-#tab-today .fr-fams-bar i { display: block; height: 100%; background: var(--fr-fams); border-radius: inherit; }
-#tab-today .fr-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 14px; font-size: 12px; color: var(--fr-ink-2); }
-#tab-today .fr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+:is(#tab-today, #tab-personal) .fr-kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+:is(#tab-today, #tab-personal) .fr-kid-card { padding: 18px; min-width: 0; display: grid; gap: 12px; }
+:is(#tab-today, #tab-personal) .fr-kid-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+:is(#tab-today, #tab-personal) .fr-kid-identity { display: flex; align-items: center; gap: 12px; border: 0; background: none; color: var(--fr-ink); padding: 0; min-height: 34px; cursor: pointer; text-align: left; }
+:is(#tab-today, #tab-personal) .fr-kid-identity b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+:is(#tab-today, #tab-personal) .fr-kid-identity .kid-profile-avatar { width: 34px; height: 34px; font-size: 14px; flex: none; }
+:is(#tab-today, #tab-personal) .fr-kid-chip { margin-left: auto; border-radius: 999px; font-size: 12px; font-weight: 600; padding: 6px 12px; }
+:is(#tab-today, #tab-personal) .fr-kid-chip.is-overdue { color: var(--fr-danger); background: color-mix(in srgb,var(--fr-danger) 10%,transparent); }
+:is(#tab-today, #tab-personal) .fr-kid-chip.is-due { color: var(--fr-hw-ink); background: var(--fr-hw-soft); }
+:is(#tab-today, #tab-personal) .fr-kid-chip.is-clear { color: var(--fr-d3-ink); background: var(--fr-d3-soft); }
+:is(#tab-today, #tab-personal) .fr-kid-body { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 14px; align-items: center; }
+:is(#tab-today, #tab-personal) .fr-kid-rings { border: 0; padding: 0; width: 120px; height: 120px; background: none; cursor: pointer; }
+:is(#tab-today, #tab-personal) .fr-kid-rings svg { width: 120px; height: 120px; }
+:is(#tab-today, #tab-personal) .fr-kid-stats { display: grid; gap: 0; min-width: 0; }
+:is(#tab-today, #tab-personal) .fr-stat { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 8px; align-items: baseline; padding: 0; border: 0; background: none; text-align: left; font-family: inherit; cursor: pointer; min-height: 44px; width: 100%; }
+:is(#tab-today, #tab-personal) .fr-stat b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+:is(#tab-today, #tab-personal) .fr-stat span { font-size: 13px; font-weight: 400; line-height: 1.3; color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .fr-stat em { font-style: normal; color: var(--fr-hab-ink); font-weight: 600; }
+:is(#tab-today, #tab-personal) .fr-stat-note { white-space: nowrap; }
+:is(#tab-today, #tab-personal) .fr-stat-hw b { color: var(--fr-hw-ink); }
+:is(#tab-today, #tab-personal) .fr-stat-d3 b { color: var(--fr-d3-ink); }
+:is(#tab-today, #tab-personal) .fr-stat-hab b { color: var(--fr-hab-ink); }
+:is(#tab-today, #tab-personal) .fr-habit-details { position: relative; min-width: 0; }
+:is(#tab-today, #tab-personal) .fr-habit-details summary { list-style: none; }
+:is(#tab-today, #tab-personal) .fr-habit-details summary::-webkit-details-marker { display: none; }
+:is(#tab-today, #tab-personal) .fr-habit-popover { position: absolute; z-index: 12; right: 0; top: 100%; width: min(320px,70cqw); padding: 16px; background: var(--fr-card); border: 1px solid var(--fr-rule); border-radius: 16px; box-shadow: var(--fr-shadow); }
+:is(#tab-today, #tab-personal) .habit-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+:is(#tab-today, #tab-personal) .habit-title { min-width: 0; flex: 1; }
+:is(#tab-today, #tab-personal) .habit-check { width: 44px; height: 44px; border: 1px solid var(--fr-hab); border-radius: 50%; flex: none; background: var(--fr-card); }
+:is(#tab-today, #tab-personal) .habit-check.done { background: var(--fr-hab); color: var(--fr-card); }
+:is(#tab-today, #tab-personal) .habit-kid { display: none; }
+:is(#tab-today, #tab-personal) .habit-streak { color: var(--fr-hab-ink); }
+:is(#tab-today, #tab-personal) .fr-kid-fams { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--fr-rule); text-decoration: none; color: var(--fr-ink); }
+:is(#tab-today, #tab-personal) .fr-kid-fams b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+:is(#tab-today, #tab-personal) .fr-kid-fams small { font-size: 13px; font-weight: 600; color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .fr-kid-fams > span:last-child { font-size: 12px; color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .fr-fams-bar { flex: 1; min-width: 50px; height: 8px; border-radius: 999px; background: var(--fr-fams-soft); overflow: hidden; }
+:is(#tab-today, #tab-personal) .fr-fams-bar i { display: block; height: 100%; background: var(--fr-fams); border-radius: inherit; }
+:is(#tab-today, #tab-personal) .fr-legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 14px; font-size: 12px; color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .fr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 .fr-legend-hw { background: var(--fr-hw); }.fr-legend-hab { background: var(--fr-hab); }.fr-legend-d3 { background: var(--fr-d3); }.fr-legend-fams { background: var(--fr-fams); }
-#tab-today .today-homework-card { padding: 20px; margin-top: 20px; }
+:is(#tab-today, #tab-personal) .today-homework-card { padding: 20px; margin-top: 20px; }
 
 /* Seven to nine day strip, with an inner horizontal scroll on small screens. */
-#tab-today .today-agenda-card { padding: 18px 24px 22px; }
-#tab-today .today-agenda-card .today-section-head { gap: 12px; }
-#tab-today .fr-tonight { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--fr-fams-soft); color: var(--fr-fams-ink); font-size: 12px; font-weight: 600; text-decoration: none; }
-#tab-today .fr-tonight > span { display: flex; align-items: center; gap: 8px; }
-#tab-today .fr-day-scroll { width: 100%; overflow-x: auto; padding: 25px 3px 28px; }
-#tab-today .fr-day-scroll > .today-empty { position: sticky; left: 0; margin-top: 24px; padding: 8px 4px 0; }
-#tab-today .fr-day-track { position: relative; min-width: 620px; margin: 0 5px; border-radius: 12px; background: var(--fr-card-2); }
-#tab-today .fr-day-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fr-rule); }
-#tab-today .fr-day-tick > span { position: absolute; top: calc(100% + 7px); font-size: 11px; color: var(--fr-ink-2); transform: translateX(-50%); white-space: nowrap; }
-#tab-today .fr-day-tick:first-child > span { transform: none; }
-#tab-today .fr-day-tick:last-child > span { transform: translateX(-100%); }
-#tab-today .fr-day-event { position: absolute; min-height: 34px; border: 0; border-radius: 9px; padding: 6px 10px; background: color-mix(in srgb,var(--event-color) 16%,var(--fr-card)); color: var(--fr-ink); font: 600 12.5px/1.3 var(--today-font); cursor: pointer; text-align: left; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
-#tab-today .fr-day-event:hover { outline: 2px solid var(--fr-you); }
-#tab-today .fr-day-untimed { position: static; }
-#tab-today .fr-day-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
-#tab-today .today-now { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--fr-you); border-radius: 2px; pointer-events: none; }
-#tab-today .today-now span { position: absolute; top: -18px; left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--fr-you); color: var(--fr-on-you); font-size: 11px; font-weight: 700; white-space: nowrap; }
-#tab-today .today-tomorrow { border-top: 1px solid var(--fr-rule); padding-top: 12px; }
-#tab-today .today-tomorrow h3 { font: var(--t-label); color: var(--fr-ink-2); }
+:is(#tab-today, #tab-personal) .today-agenda-card { padding: 18px 24px 22px; }
+:is(#tab-today, #tab-personal) .today-agenda-card .today-section-head { gap: 12px; }
+:is(#tab-today, #tab-personal) .fr-tonight { margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--fr-fams-soft); color: var(--fr-fams-ink); font-size: 12px; font-weight: 600; text-decoration: none; }
+:is(#tab-today, #tab-personal) .fr-tonight > span { display: flex; align-items: center; gap: 8px; }
+:is(#tab-today, #tab-personal) .fr-day-scroll { width: 100%; overflow-x: auto; padding: 25px 3px 28px; }
+:is(#tab-today, #tab-personal) .fr-day-scroll > .today-empty { position: sticky; left: 0; margin-top: 24px; padding: 8px 4px 0; }
+:is(#tab-today, #tab-personal) .fr-day-track { position: relative; min-width: 620px; margin: 0 5px; border-radius: 12px; background: var(--fr-card-2); }
+:is(#tab-today, #tab-personal) .fr-day-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--fr-rule); }
+:is(#tab-today, #tab-personal) .fr-day-tick > span { position: absolute; top: calc(100% + 7px); font-size: 11px; color: var(--fr-ink-2); transform: translateX(-50%); white-space: nowrap; }
+:is(#tab-today, #tab-personal) .fr-day-tick:first-child > span { transform: none; }
+:is(#tab-today, #tab-personal) .fr-day-tick:last-child > span { transform: translateX(-100%); }
+:is(#tab-today, #tab-personal) .fr-day-event { position: absolute; min-height: 34px; border: 0; border-radius: 9px; padding: 6px 10px; background: color-mix(in srgb,var(--event-color) 16%,var(--fr-card)); color: var(--fr-ink); font: 600 12.5px/1.3 var(--today-font); cursor: pointer; text-align: left; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
+:is(#tab-today, #tab-personal) .fr-day-event:hover { outline: 2px solid var(--fr-you); }
+:is(#tab-today, #tab-personal) .fr-day-untimed { position: static; }
+:is(#tab-today, #tab-personal) .fr-day-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
+:is(#tab-today, #tab-personal) .today-now { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--fr-you); border-radius: 2px; pointer-events: none; }
+:is(#tab-today, #tab-personal) .today-now span { position: absolute; top: -18px; left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--fr-you); color: var(--fr-on-you); font-size: 11px; font-weight: 700; white-space: nowrap; }
+:is(#tab-today, #tab-personal) .today-tomorrow { border-top: 1px solid var(--fr-rule); padding-top: 12px; }
+:is(#tab-today, #tab-personal) .today-tomorrow h3 { font: var(--t-label); color: var(--fr-ink-2); }
 
-#tab-today .today-band-learn { display: flex; flex-direction: column; gap: 20px; }
-#tab-today .today-region { padding: 24px; }
-#tab-today.fr-kid-today .fr-learning-tiles { order: -1; }
-#tab-today.fr-kid-today .today-header { order: -3; }
-#tab-today.fr-kid-today .fr-hero { order: -2; }
+:is(#tab-today, #tab-personal) .today-band-learn { display: flex; flex-direction: column; gap: 20px; }
+:is(#tab-today, #tab-personal) .today-region { padding: 24px; }
+:is(#tab-today, #tab-personal).fr-kid-today .fr-learning-tiles { order: -1; }
+:is(#tab-today, #tab-personal).fr-kid-today .today-header { order: -3; }
+:is(#tab-today, #tab-personal).fr-kid-today .fr-hero { order: -2; }
 @container today (max-width: 700px) {
-  #tab-today .today-greeting { font-size: 26px; }
-  #tab-today .fr-hero { grid-template-columns: minmax(0,1fr); padding: 18px; gap: 12px; }
-  #tab-today .fr-you-ring { width: 150px; height: 150px; }
-  #tab-today .fr-you-ring svg { width: 150px; height: 150px; }
-  #tab-today .fr-ring-center b { font-size: 52px; }
-  #tab-today :is(.fr-hero,.fr-kid-card,.today-agenda-card,.today-region) { border-radius: 20px; }
-  #tab-today .fr-kids { gap: 14px; }
-  #tab-today .fr-kid-fams { flex-wrap: wrap; gap: 8px 12px; }
-  #tab-today .fr-fams-bar { flex: 1 1 100px; }
-  #tab-today .today-action-row { grid-template-columns: 36px minmax(0,1fr); padding: 10px 0; }
-  #tab-today .today-action-controls { grid-column: 2; justify-self: start; }
-  #tab-today .today-action-controls button { min-height: 44px; }
-  #tab-today .today-agenda-card, #tab-today .today-region { padding: 16px; }
-  #tab-today .fr-tonight { margin-left: 0; }
+  :is(#tab-today, #tab-personal) .today-greeting { font-size: 26px; }
+  :is(#tab-today, #tab-personal) .fr-hero { grid-template-columns: minmax(0,1fr); padding: 18px; gap: 12px; }
+  :is(#tab-today, #tab-personal) .fr-you-ring { width: 150px; height: 150px; }
+  :is(#tab-today, #tab-personal) .fr-you-ring svg { width: 150px; height: 150px; }
+  :is(#tab-today, #tab-personal) .fr-ring-center b { font-size: 52px; }
+  :is(#tab-today, #tab-personal) :is(.fr-hero,.fr-kid-card,.today-agenda-card,.today-region) { border-radius: 20px; }
+  :is(#tab-today, #tab-personal) .fr-kids { gap: 14px; }
+  :is(#tab-today, #tab-personal) .fr-kid-fams { flex-wrap: wrap; gap: 8px 12px; }
+  :is(#tab-today, #tab-personal) .fr-fams-bar { flex: 1 1 100px; }
+  :is(#tab-today, #tab-personal) .today-action-row { grid-template-columns: 36px minmax(0,1fr); padding: 10px 0; }
+  :is(#tab-today, #tab-personal) .today-action-controls { grid-column: 2; justify-self: start; }
+  :is(#tab-today, #tab-personal) .today-action-controls button { min-height: 44px; }
+  :is(#tab-today, #tab-personal) .today-agenda-card, :is(#tab-today, #tab-personal) .today-region { padding: 16px; }
+  :is(#tab-today, #tab-personal) .fr-tonight { margin-left: 0; }
 }
 @container today (max-width: 300px) {
-  #tab-today .fr-stat { grid-template-columns: 1fr; gap: 4px; }
-  #tab-today .fr-kid-chip { font-size: 11px; padding: 6px 10px; }
+  :is(#tab-today, #tab-personal) .fr-stat { grid-template-columns: 1fr; gap: 4px; }
+  :is(#tab-today, #tab-personal) .fr-kid-chip { font-size: 11px; padding: 6px 10px; }
 }
 @media (max-width: 700px) {
-  #tab-today.active { gap: 14px; }
+  :is(#tab-today, #tab-personal).active { gap: 14px; }
   #family-actions-dialog .today-action-row { grid-template-columns: 36px minmax(0,1fr); }
   #family-actions-dialog .today-action-controls { grid-column: 2; }
-  :is(#tab-today,#family-actions-dialog) .today-link { min-height: 44px; }
+  :is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-link { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fr-ring-spark { display: none; }
   .fr-ring-metric { animation: none; }
-  #tab-today *, #tab-today *::before, #tab-today *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+  :is(#tab-today, #tab-personal) *, :is(#tab-today, #tab-personal) *::before, :is(#tab-today, #tab-personal) *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 
-#tab-today .today-actions-list { margin-top: 0; }
-#tab-today .family-actions-view-all { width: auto; justify-content: flex-start; }
-#tab-today .fr-composer-wrap:has(> [hidden]) { display: none; }
-#tab-today .fr-day-event[style*="--event-color:var(--fr-you)"] { color: var(--fr-you-ink); }
+:is(#tab-today, #tab-personal) .today-actions-list { margin-top: 0; }
+:is(#tab-today, #tab-personal) .family-actions-view-all { width: auto; justify-content: flex-start; }
+:is(#tab-today, #tab-personal) .fr-composer-wrap:has(> [hidden]) { display: none; }
+:is(#tab-today, #tab-personal) .fr-day-event[style*="--event-color:var(--fr-you)"] { color: var(--fr-you-ink); }
 .fr-homework-rings { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
 .fr-homework-kid { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: var(--fr-card); box-shadow: var(--fr-shadow); border: 0; border-radius: 24px; color: var(--fr-ink); cursor: pointer; text-align: left; }
 .fr-homework-kid b { display: block; font-size: 17px; }
@@ -215,11 +215,11 @@
 .goal-progress-track { background: var(--fr-fams-soft); }
 .goal-card-streak { color: var(--fr-hab-ink); }
 
-:is(#tab-today,#family-actions-dialog) .today-action-row { transition: max-height .28s cubic-bezier(.2,.8,.2,1), opacity .28s, padding .28s; }
-:is(#tab-today,#family-actions-dialog) .today-action-row.is-completing { min-height: 0; max-height: 0 !important; opacity: 0; padding-top: 0; padding-bottom: 0; border-color: transparent; overflow: hidden; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-row { transition: max-height .28s cubic-bezier(.2,.8,.2,1), opacity .28s, padding .28s; }
+:is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-row.is-completing { min-height: 0; max-height: 0 !important; opacity: 0; padding-top: 0; padding-bottom: 0; border-color: transparent; overflow: hidden; }
 #family-actions-dialog .today-action-menu summary > span { display: inline; }
 #family-actions-dialog .today-action-menu summary { min-height: 44px; }
 #family-actions-dialog { border-radius: 24px; box-shadow: var(--fr-shadow); }
 #family-actions-dialog > header h2 { font: var(--t-h2); }
 .fr-helper-tag { display: inline-block; padding: 2px 7px; border-radius: 999px; color: var(--fr-you-ink); background: var(--fr-you-soft); font: 700 10px/1.3 "Geist",sans-serif; letter-spacing: .06em; }
-@media (prefers-reduced-motion: reduce) { :is(#tab-today,#family-actions-dialog) .today-action-row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(:is(#tab-today, #tab-personal),#family-actions-dialog) .today-action-row { transition: none; } }
