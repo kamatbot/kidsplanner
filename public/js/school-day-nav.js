@@ -4,8 +4,8 @@
 (function (root) {
   "use strict";
 
-  const PRIMARY_TABS = ["today", "calendar", "homework", "school", "chat"];
-  const UTILITY_TABS = new Set(["goals", "activities", "notes", "settings", "personal", "hermes", "child"]);
+  const PRIMARY_TABS = ["today", "calendar", "homework", "personal", "chat"];
+  const UTILITY_TABS = new Set(["goals", "activities", "notes", "settings", "school", "hermes", "child"]);
   const ALL_TABS = new Set([...PRIMARY_TABS, ...UTILITY_TABS]);
 
   let currentTab = "today";
@@ -340,7 +340,7 @@
       rowMarkup('data-sd-tool-tab="notes"', iconSvg("M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"), "Notes", "Saved quotes, reflections, and pins"),
       rowMarkup('data-sd-tool-tab="activities"', iconSvg("M3 12h4l3-8 4 16 3-8h4"), "Activities", "Clubs, gear, and schedules"),
       rowMarkup('data-sd-tool-tab="goals"', iconSvg("M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9Zm0 5a4 4 0 1 0 4 4"), "Goals", "Habits and milestones"),
-      rowMarkup('data-sd-tool-tab="personal"', iconSvg("M12 2L14 10L22 12L14 14L12 22L10 14L2 12L10 10Z"), "Personal space", "Daily 4, reflections, and puzzles"),
+      rowMarkup('data-sd-tool-tab="school"', iconSvg("M2 9 12 4l10 5-10 5-10-5ZM6 11v6q6 5 12 0v-6m4-2v7"), "School connection", "Feeds, sync status, and calendars"),
       rowMarkup('data-sd-tool-tab="hermes"', iconSvg("M5 18C-2 10 5 3 12 3c6 0 10 4 10 9s-5 9-12 8l-6 2z"), "Cuety", "Private assistant thread")
     );
 

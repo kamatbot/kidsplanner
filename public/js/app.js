@@ -7612,6 +7612,7 @@ function famOnTabActivated(tab) {
 
   // Re-render dynamic panels each time they're opened so they reflect current state.
   if (tab === 'today') { renderTodayScreen(); }
+  if (tab === 'personal') { renderTodayScreen(); }
   if (tab === 'settings') { renderYourNameSettings(); renderManageFamily(); renderSchoolSettings(); renderSchoolApiSettings(); renderSecuritySettings(); showSettingsSection(settingsSection); }
   if (tab === 'homework') { const pending = loadHomework(); renderHomeworkHub(); pending.then(() => { renderHomeworkHub(); updateHomeworkBadge(); }); }
   if (tab === 'goals') { loadGoals().then(() => renderGoalsHub()); }
