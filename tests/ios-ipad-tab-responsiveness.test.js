@@ -21,11 +21,10 @@ test("all display sizes share one native adaptive navigation tree", () => {
   assert.equal((rootView.match(/TabView\(selection:/g) ?? []).length, 1);
   assert.match(rootView, /\.tabViewStyle\(\.sidebarAdaptable\)/);
   assert.doesNotMatch(rootView, /userInterfaceIdiom|FloatingTabBar|private var iPadLayout/);
-  for (const screen of ["today", "calendar", "homework", "chat", "planning"]) {
+  for (const screen of ["today", "calendar", "homework", "school", "chat"]) {
     assert.ok(rootView.includes(`.accessibilityIdentifier("screen-${screen}")`));
   }
-  assert.match(rootView, /\.badge\(store.unreadChatCount\)/);
-  assert.match(rootView, /PillSegmentedControl\(label: "Planning destination", selection: \$planningSelection,/);
+  assert.match(rootView, /\.badge\(store\.unreadChatCount\)/);
 });
 
 test("homework loading starts alongside independent calendar requests", () => {

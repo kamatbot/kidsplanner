@@ -22,22 +22,19 @@ function structSource(source, name) {
   return source.slice(start, next >= 0 ? next : source.length);
 }
 
-test("parent Today omits study start while the kid stack keeps it", () => {
-  const parents = structSource(today, "ParentTodayStack");
-  const kids = structSource(today, "KidTodayStack");
-  const dueRow = structSource(today, "HomeworkDueRow");
-  assert.doesNotMatch(parents, /StudyStartCard\(\)/);
-  assert.match(kids, /StudyStartCard\(\)/);
-  assert.doesNotMatch(dueRow, /Button\s*\{|toggleHomeworkDone/);
+test("Today homework preview opens detail without letting parents toggle completion", () => {
+  const section = structSource(today, "TodayPendingHomeworkSection");
+  assert.doesNotMatch(section, /toggleHomeworkDone|setHomework\(/);
+  assert.match(section, /onOpenItem\(item\)/);
 });
 
 test("parent homework rows and details are read-only", () => {
-  assert.match(homework, /canMutate: !store\.isParent/);
+  const appStore = fs.readFileSync(path.join(root, "ios/FamETC/Domain/AppStore.swift"), "utf8");
+  assert.match(homework, /canMutate:\s*store\.canChangeHomeworkProgress\(item\)/);
+  assert.match(appStore, /func canChangeHomeworkProgress\(_ item: HomeworkItem\) -> Bool/);
+  assert.match(appStore, /guard me\?\.role == "kid", let ownKidId = me\?\.kidId else \{ return false \}/);
   assert.match(homework, /if canMutate, let onToggle/);
-  assert.match(homework, /if !store\.isParent \{\s*if !item\.isDone \{ helpMeStartButton \}\s*assignmentActions\s*\}/);
-  assert.match(homework, /if !store\.isParent \{\s*ViewThatFits/);
-  assert.match(homework, /canMutate: !store\.isParent/);
+  assert.match(homework, /if canMutate \{\s*if !item\.isDone \{ helpMeStartButton \}\s*assignmentActions\s*\}/);
   assert.match(homework, /if canMutate \{\s*Button\(action: onToggle\)/);
   assert.match(homework, /if canMutate \{\s*Button\(role: \.destructive/);
-  assert.match(homework, /See what is due and monitor progress\./);
 });

@@ -34,8 +34,10 @@ test("chat videos are exported to a network-friendly smaller rendition before up
   assert.match(compressionSource, /removeItem\(at:\s*output\)/);
 });
 
-test("composer keeps only plus, text entry, and send as top-level controls", () => {
-  assert.match(chatView, /ChatComposerAddMenu\(/);
+test("composer keeps plus, smile, text entry, and send/heart without top-level GIF/Buzz buttons", () => {
+  assert.match(chatView, /SchoolDayChatComposer\(/);
+  assert.match(chatView, /accessibilityIdentifier\("chat\.attachments\.toggle"\)/);
+  assert.match(chatView, /accessibilityIdentifier\("chat\.smile\.toggle"\)/);
   assert.match(attachmentSupport, /action\("GIFs",\s*icon:/);
   assert.match(attachmentSupport, /action\("Buzz",\s*icon:/);
   assert.match(attachmentSupport, /action\("Photos",\s*icon:/);
@@ -52,9 +54,9 @@ test("composer keeps only plus, text entry, and send as top-level controls", () 
   assert.equal((attachmentSupport.match(/private struct ChatDocumentPicker/g) || []).length, 1);
   assert.match(attachmentSupport, /\.frame\(width:\s*44,\s*height:\s*44\)/);
 
-  const composerStart = chatView.indexOf("private var composer: some View");
-  const composerEnd = chatView.indexOf("private func requestBuzz", composerStart);
-  const composer = chatView.slice(composerStart, composerEnd);
+  const composerStart = chatView.indexOf("private struct SchoolDayChatComposer");
+  const composerEnd = chatView.indexOf("private var composerHeaderStrip", composerStart);
+  const composer = chatView.slice(composerStart, composerEnd > composerStart ? composerEnd : composerStart + 5000);
   assert.doesNotMatch(composer, /Text\("GIF"\)/);
-  assert.doesNotMatch(composer, /Button\(action:\s*requestBuzz\)/);
+  assert.doesNotMatch(composer, /Button\(action:\s*onBuzz\)/);
 });

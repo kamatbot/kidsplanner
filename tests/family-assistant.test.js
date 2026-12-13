@@ -148,22 +148,24 @@ test("driver resolution: resolves adult first name or id, includes driver and ad
   const updatedFam = family.getFamily(fam.id);
   family.addKid(fam.id, sam.id, { name: "Leo" });
 
+  const swimDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
   // 1. Add event with driver "Sam" (first name resolution)
-  const msg1 = parentMessage(updatedFam, sam, "@Cuety add Swim on 2026-11-19 at 16:00 with driver Sam");
+  const msg1 = parentMessage(updatedFam, sam, `@Cuety add Swim on ${swimDate} at 16:00 with driver Sam`);
   const claude1 = mockClaude([
     {
       stop_reason: "tool_use",
-      content: [{ type: "tool_use", id: "t1", name: "add_event", input: { title: "Swim", date: "2026-11-19", time: "16:00", driver: "Sam" } }],
+      content: [{ type: "tool_use", id: "t1", name: "add_event", input: { title: "Swim", date: swimDate, time: "16:00", driver: "Sam" } }],
     },
-    { stop_reason: "end_turn", content: [{ type: "text", text: "Added Swim on Thu 19 Nov at 4pm with driver Sam." }] },
+    { stop_reason: "end_turn", content: [{ type: "text", text: "Added Swim at 4pm with driver Sam." }] },
   ]);
   try {
     const reply1 = await assistant.respond({ fam: updatedFam, scopeKey: updatedFam.id, message: msg1 });
-    assert.equal(reply1.message.text, "Added Swim on Thu 19 Nov at 4pm with driver Sam.");
+    assert.equal(reply1.message.text, "Added Swim at 4pm with driver Sam.");
   } finally { claude1.restore(); }
 
   // Check event was created with driverMemberId = sam.id
-  const saved = events.listEvents(fam.id, { from: "2026-11-19", to: "2026-11-19" });
+  const saved = events.listEvents(fam.id, { from: swimDate, to: swimDate });
   assert.equal(saved.length, 1);
   assert.equal(saved[0].driverMemberId, sam.id);
 

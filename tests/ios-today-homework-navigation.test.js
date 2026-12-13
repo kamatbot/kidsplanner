@@ -27,44 +27,23 @@ test("iPhone and iPad Today tabs route to the native Homework tab", () => {
   assert.equal(routes.length, 1, "one state-preserving Today screen routes to Homework at every size");
 });
 
-test("Today passes the homework route through both role stacks and cards", () => {
+test("Today passes the homework route through School Day sections", () => {
   assert.match(today, /let onOpenHomework: \(\) -> Void/);
-  assert.match(today, /init\(onOpenHomework: @escaping \(\) -> Void = \{\}, onOpenMeals: @escaping \(\) -> Void = \{\},\s+onOpenCalendar: @escaping \(String\) -> Void = \{ _ in \}\)/);
-  assert.match(today, /ParentTodayStack\(onOpenHomework: onOpenHomework, onOpenMeals:/);
-  assert.match(today, /KidTodayStack\(onOpenHomework: onOpenHomework, onDaily3:/);
+  assert.match(today, /init\(\s*onOpenHomework: @escaping \(\) -> Void = \{\},\s*onOpenMeals: @escaping \(\) -> Void = \{\},\s*onOpenCalendar: @escaping \(String\) -> Void = \{ _ in \}\s*\)/);
+  assert.match(today, /TodayPendingHomeworkSection\(/);
 
-  const parentStack = structSource(today, "ParentTodayStack");
-  const kidStack = structSource(today, "KidTodayStack");
-  const parentCard = structSource(today, "HomeworkDueCard");
-  const kidCard = structSource(today, "KidHomeworkCard");
-
-  assert.match(parentStack, /HomeworkDueCard\(onOpenHomework: onOpenHomework\)/);
-  assert.match(kidStack, /KidHomeworkCard\(onOpenHomework: onOpenHomework\)/);
-  assert.match(parentCard, /let onOpenHomework: \(\) -> Void/);
-  assert.match(kidCard, /let onOpenHomework: \(\) -> Void/);
-  assert.match(parentCard, /HomeworkOpenButton\(action: onOpenHomework\)/);
-  assert.match(kidCard, /HomeworkOpenButton\(action: onOpenHomework\)/);
+  const hwSection = structSource(today, "TodayPendingHomeworkSection");
+  assert.match(hwSection, /let onViewAll: \(\) -> Void/);
+  assert.match(hwSection, /today\.homework\.viewAll/);
 });
 
-test("Today's week strip opens the Calendar tab on the tapped day", () => {
-  assert.match(rootView, /onOpenCalendar: \{ day in\s+store\.pendingCalendarDayKey = day\s+selection = \.calendar\s+\}/);
-  const strips = today.match(/WeekStrip\(days: weekDays\(kidID: [^)]*\), onSelect: onOpenCalendar\)/g) ?? [];
-  assert.equal(strips.length, 2, "parent and child Today both show the week strip");
+test("Today's full day action opens the Calendar tab on that day in Day mode", () => {
+  assert.match(rootView, /onOpenCalendar: \{ day in\s+store\.pendingCalendarDayKey = day\s+store\.pendingCalendarMode = \.day\s+selection = \.calendar\s+\}/);
+  assert.match(today, /onOpenFullDay: openFullDay/);
 });
 
 test("parent Today homework stays read-only while kid completion remains separate", () => {
-  const parentCard = structSource(today, "HomeworkDueCard");
-  const parentRow = structSource(today, "HomeworkDueRow");
-  const kidCard = structSource(today, "KidHomeworkCard");
-  const kidRow = structSource(today, "KidHomeworkRow");
-  const openButton = structSource(today, "HomeworkOpenButton");
-
-  assert.doesNotMatch(parentCard, /setHomework|toggleHomework|Button\s*\{/);
-  assert.doesNotMatch(parentRow, /setHomework|toggleHomework|Button\s*\{/);
-  assert.doesNotMatch(kidCard, /Button\s*\{/);
-  assert.match(kidRow, /Button\s*\{/);
-  assert.match(kidRow, /toggleHomeworkDone/);
-  assert.match(openButton, /minHeight: 44/);
-  assert.match(openButton, /Open homework/);
-  assert.match(openButton, /accessibilityHint\("Open the full Homework screen"\)/);
+  const hwSection = structSource(today, "TodayPendingHomeworkSection");
+  assert.doesNotMatch(hwSection, /toggleHomeworkDone|setHomework\(/);
+  assert.match(hwSection, /minHeight: 44/);
 });

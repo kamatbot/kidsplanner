@@ -52,8 +52,10 @@ test("moved tag: detected on resync when event start time changes", async () => 
     });
     assert.ok(subRes.subscription, "Subscribed successfully");
 
-    // Sync 1: initial event at 17:00 on future date
-    currentIcs = makeIcs("match1@club.com", "U13 Match", "20261125T170000", "20261125T180000");
+    // Sync 1: initial event at 17:00 on future date (relative to today so it stays in the rolling window)
+    const futureDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const futureCompact = futureDate.replace(/-/g, "");
+    currentIcs = makeIcs("match1@club.com", "U13 Match", `${futureCompact}T170000`, `${futureCompact}T180000`);
     const sync1 = await schoolFeeds.syncFamily(fam.id, { force: true });
     assert.equal(sync1.events.length, 1);
     assert.equal(sync1.events[0].title, "U13 Match");
@@ -67,19 +69,19 @@ test("moved tag: detected on resync when event start time changes", async () => 
     assert.equal(sync2.events[0].previousStart, undefined, "Unchanged resync gives no moved flag");
 
     // Sync 3: start changes to 18:00
-    currentIcs = makeIcs("match1@club.com", "U13 Match", "20261125T180000", "20261125T190000");
+    currentIcs = makeIcs("match1@club.com", "U13 Match", `${futureCompact}T180000`, `${futureCompact}T190000`);
     const sync3 = await schoolFeeds.syncFamily(fam.id, { force: true });
     assert.equal(sync3.events.length, 1, "Resync does not duplicate events");
     const movedEvent = sync3.events[0];
-    assert.equal(movedEvent.start, "2026-11-25T18:00:00");
-    assert.equal(movedEvent.previousStart, "2026-11-25T17:00:00", "previousStart is recorded and attached");
+    assert.equal(movedEvent.start, `${futureDate}T18:00:00`);
+    assert.equal(movedEvent.previousStart, `${futureDate}T17:00:00`, "previousStart is recorded and attached");
     assert.ok(movedEvent.movedAt, "movedAt timestamp is recorded and attached");
 
     // Verify persisted in store
     const famData = schoolFeeds.famStore(fam.id);
     const movedKey = `${subRes.subscription.id}::match1@club.com`;
     assert.ok(famData.moved[movedKey]);
-    assert.equal(famData.moved[movedKey].previousStart, "2026-11-25T17:00:00");
+    assert.equal(famData.moved[movedKey].previousStart, `${futureDate}T17:00:00`);
   } finally {
     server.close();
   }

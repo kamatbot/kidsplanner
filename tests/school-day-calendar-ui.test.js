@@ -220,7 +220,7 @@ test("FamCalendar renders Month, Day, and Timetable views cleanly via public API
       __sdTestEvents: [
         { id: "ev_1", title: "Swimming", date: "2026-10-14", time: "16:00", endTime: "17:00", location: "Pool", kidId: "kid-1", category: "sports", canEdit: true },
         { id: "ev_2", title: "Dentist", date: "2026-10-14", time: "10:00", endTime: "11:00", kidId: null, category: "other", canEdit: true },
-        { id: "ev_3", title: "Soccer", date: "2026-10-14", time: "18:00", endTime: "19:00", kidId: "kid-1", category: "sports", canEdit: true },
+        { id: "ev_3", title: "Soccer pickup", date: "2026-10-14", time: "18:00", endTime: "19:00", kidId: "kid-1", category: "sports", canEdit: true },
         { id: "ev_tt", title: "Math 7B", date: "2026-10-14", time: "08:30", endTime: "09:20", kidId: "kid-1", category: "school", notes: "Timetable" },
       ],
       homeworkItems: [
@@ -258,7 +258,7 @@ test("FamCalendar renders Month, Day, and Timetable views cleanly via public API
   assert.equal(api.getState().selectedDate, "2026-10-14");
   assert.match(rootHtml, /Swimming/);
   assert.match(rootHtml, /Pool/);
-  assert.match(rootHtml, /I'll pick up/);
+  assert.equal((rootHtml.match(/I'll pick up/g) || []).length, 1);
   assert.match(rootHtml, /Homework deadlines/);
   assert.match(rootHtml, /Fractions worksheet/);
   assert.match(rootHtml, /Schedule study time/);
