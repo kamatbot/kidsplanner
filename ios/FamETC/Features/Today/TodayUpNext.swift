@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// Today's "Up next" (docs/design/soft-rings/IOS-BRIEF.md §4): the next
-/// calendar event as an art card, then the following two as rows. Calendar
-/// events only — homework has its own surfaces. It replaces the Today
-/// day-strip timeline; the full timeline remains in Calendar's week view.
-/// `kidID` limits a child session to its own and family events.
+/// Today's upcoming plans list (School Day). Shows today's school-feed and
+/// family events in chronological order, with location, owner, source, and
+/// confirmed pickup driver. Tapping opens event detail or jumps to Calendar Day view.
 struct TodayUpNext: View {
     @Environment(AppStore.self) private var store
     @State private var eventRef: TodayEventRef?
     @State private var schoolDetail: AgendaItem?
     var kidID: String? = nil
     var onAddEvent: (() -> Void)? = nil
+    var onOpenFullDay: (() -> Void)? = nil
 
     private static let time24: DateFormatter = {
         let formatter = DateFormatter()
@@ -18,47 +17,87 @@ struct TodayUpNext: View {
         return formatter
     }()
 
-    private var upcoming: [AgendaItem] {
+    private var todaysItems: [AgendaItem] {
         let now = Date()
         let today = Agenda.todayKey()
         let nowMinute = Calendar.current.component(.hour, from: now) * 60 + Calendar.current.component(.minute, from: now)
-        return Agenda.upcomingSections(events: store.visibleEvents, familyEvents: store.visibleFamilyEvents, homework: [], days: 7)
-            .flatMap { $0.items }
+        return Agenda.items(on: today, events: store.visibleEvents, familyEvents: store.visibleFamilyEvents, homework: [])
             .filter { item in
                 guard item.kind != .homework else { return false }
                 guard kidID == nil || item.kidId == nil || item.kidId == kidID else { return false }
-                // Today's timed events stay listed until they end.
-                guard item.dayKey == today, item.time != nil else { return true }
+                // Today's timed events stay listed until they end; all-day events stay all day.
+                guard item.time != nil else { return true }
                 return endMinute(item) > nowMinute
             }
     }
 
     var body: some View {
-        let items = upcoming
+        let items = todaysItems
         VStack(alignment: .leading, spacing: Space.md) {
-            if let onAddEvent {
-                SectionHeader(title: "Up next", actionTitle: "Add event", actionSystemImage: "plus",
-                              actionIdentifier: "today.upnext.add", action: onAddEvent)
-            } else {
-                SectionHeader(title: "Up next")
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                Text("Today's plan")
+                    .font(Typography.sectionTitle)
+                    .foregroundStyle(Palette.sdInk)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.sm)
+                if let onAddEvent {
+                    Button {
+                        Haptics.selection()
+                        onAddEvent()
+                    } label: {
+                        Label("Add", systemImage: "plus")
+                            .font(Typography.label.weight(.semibold))
+                            .foregroundStyle(Palette.sdAction)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("today.upnext.add")
+                }
+                Button {
+                    Haptics.selection()
+                    openFullDay()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Full day")
+                        Image(systemName: "calendar")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .font(Typography.body.weight(.semibold))
+                    .foregroundStyle(Palette.sdAction)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today.upnext.fullDay")
             }
-            if let next = items.first {
-                Button { open(next) } label: {
-                    EventArtCard(title: next.title, detail: cardDetail(next), kid: kid(for: next),
-                                 activity: EventArt.activity(title: next.title, subtitle: next.subtitle))
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("\(next.title), \(spokenOwner(next)), \(cardDetail(next))")
-                .accessibilityHint("Opens the event")
-                .accessibilityIdentifier("today.upnext.first")
-                ForEach(Array(items.dropFirst().prefix(2))) { item in
-                    row(item)
+
+            if items.isEmpty {
+                Card(padding: Space.lg) {
+                    HStack(spacing: Space.md) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.isLoadingCalendar ? "Loading today's plan…" : "No more plans today")
+                                .font(Typography.body.weight(.semibold))
+                                .foregroundStyle(Palette.sdInk)
+                            Text("Open Calendar to see the full day or add an event.")
+                                .font(Typography.caption)
+                                .foregroundStyle(Palette.sdMuted)
+                        }
+                        Spacer(minLength: Space.sm)
+                        Button("Full day") {
+                            Haptics.selection()
+                            openFullDay()
+                        }
+                        .font(Typography.label.weight(.semibold))
+                        .foregroundStyle(Palette.sdAction)
+                        .frame(minHeight: 44)
+                    }
                 }
             } else {
-                Card(padding: Space.lg) {
-                    Text(store.isLoadingCalendar ? "Loading the calendar…" : "Nothing on the calendar this week.")
-                        .font(Typography.body)
-                        .foregroundStyle(Palette.frInk2)
+                VStack(spacing: Space.sm) {
+                    ForEach(items) { item in
+                        row(item)
+                    }
                 }
             }
         }
@@ -68,50 +107,116 @@ struct TodayUpNext: View {
         .sheet(item: $schoolDetail) { SchoolAgendaDetail(item: $0) }
     }
 
+    private func openFullDay() {
+        if let onOpenFullDay {
+            onOpenFullDay()
+            return
+        }
+        store.pendingCalendarDayKey = Agenda.todayKey()
+        store.pendingCalendarMode = .day
+        store.pendingTab = .calendar
+    }
+
     private func row(_ item: AgendaItem) -> some View {
-        let activity = EventArt.activity(title: item.title, subtitle: item.subtitle)
-        let tint = Agenda.kidColor(item.kidId, kids: store.kids) ?? Palette.frYou
-        return Button { open(item) } label: {
+        let tint = Agenda.kidColor(item.kidId, kids: store.kids) ?? Palette.sdViolet
+        let meta = metadataText(for: item)
+        return Button {
+            Haptics.selection()
+            open(item)
+        } label: {
             HStack(spacing: Space.md) {
-                Image(systemName: EventArt.resolvedSymbol(activity))
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 48, height: 48)
-                    .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
+                    Text(item.time ?? "All day")
+                        .font(Typography.label.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.sdPlanInk)
+                }
+                .frame(width: 72, alignment: .leading)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(Palette.sdPlanSoft, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(item.title)
                             .font(Typography.body.weight(.semibold))
-                            .foregroundStyle(Palette.frInk)
+                            .foregroundStyle(Palette.sdInk)
                             .lineLimit(2)
-                        if let src = item.sourceLabel, !src.isEmpty {
-                            Text(src)
-                                .font(Typography.caption.weight(.semibold))
-                                .foregroundStyle(Palette.frInk2)
+                        if let prev = item.previousStart, !prev.isEmpty {
+                            Text("Moved")
+                                .font(Typography.caption.weight(.bold))
+                                .foregroundStyle(Palette.sdAmberInk)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Palette.sdAmberSoft, in: Capsule())
                         }
                     }
-                    Text(([spokenOwner(item), Agenda.dayLabel(item.dayKey), timeRange(item)] + (driverName(item).map { ["Driving: \($0)"] } ?? [])).joined(separator: " · "))
-                        .font(Typography.label)
-                        .foregroundStyle(Palette.frInk2)
-                        .lineLimit(2)
+                    if !meta.isEmpty {
+                        Text(meta)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.sdMuted)
+                            .lineLimit(2)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let kid = kid(for: item) {
+                    KidProfileAvatar(kid: kid, size: 28)
+                } else {
+                    Circle()
+                        .fill(tint.opacity(0.16))
+                        .frame(width: 28, height: 28)
+                        .overlay {
+                            Image(systemName: "house.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(tint)
+                        }
+                        .accessibilityHidden(true)
+                }
+
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Palette.frInk3)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Palette.sdSubtle)
                     .accessibilityHidden(true)
             }
             .padding(Space.md)
-            .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-            .background(Palette.frCard, in: RoundedRectangle(cornerRadius: Radius.card - 4, style: .continuous))
-            .cardShadow()
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.card - 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card - 6, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.title), \(spokenOwner(item)), \(timeRange(item))\(meta.isEmpty ? "" : ", \(meta)")")
         .accessibilityHint("Opens the event")
         .accessibilityIdentifier("today.upnext.\(item.id)")
+    }
+
+    private func metadataText(for item: AgendaItem) -> String {
+        var parts: [String] = []
+        let owner = spokenOwner(item)
+        parts.append(owner)
+        if let location = locationText(for: item) {
+            parts.append(location)
+        }
+        if let driver = driverName(item) {
+            parts.append("Driving: \(driver)")
+        } else if let source = item.sourceLabel, !source.isEmpty {
+            parts.append(source)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func locationText(for item: AgendaItem) -> String? {
+        if let loc = item.familyEvent?.location?.trimmingCharacters(in: .whitespacesAndNewlines), !loc.isEmpty {
+            return loc
+        }
+        if item.familyEvent == nil,
+           let place = item.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !place.isEmpty, place != item.sourceLabel {
+            return place
+        }
+        return nil
     }
 
     private func kid(for item: AgendaItem) -> Kid? {
@@ -123,19 +228,9 @@ struct TodayUpNext: View {
         Agenda.kidName(item.kidId, kids: store.kids) ?? "Family"
     }
 
-    /// "Today · 4:30 PM–5:45 PM · Main field": the place only for school
-    /// events, whose subtitle is the feed label or location (a family event's
-    /// subtitle is its free-text notes).
-    private func cardDetail(_ item: AgendaItem) -> String {
-        var parts = [Agenda.dayLabel(item.dayKey), timeRange(item)]
-        if let source = item.sourceLabel, !source.isEmpty { parts.append(source) }
-        if item.familyEvent == nil, let place = item.subtitle, !place.isEmpty { parts.append(place) }
-        if let driver = driverName(item) { parts.append("Driving: \(driver)") }
-        return parts.joined(separator: " · ")
-    }
-
     private func driverName(_ item: AgendaItem) -> String? {
         guard let ev = item.familyEvent else { return nil }
+        if ev.driverMemberId == store.me?.id { return "You" }
         let name = ev.driverName ?? store.family?.parents?.first(where: { $0.id == ev.driverMemberId })?.name?.components(separatedBy: " ").first
         return (name?.isEmpty == false) ? name : nil
     }
@@ -177,8 +272,7 @@ struct TodayUpNext: View {
     }
 }
 
-/// Tonight's dinner for parents; opens Meals. Kept as its own card now that
-/// the day strip it lived on is gone (`today.tonight` is unchanged).
+/// Kept for source compatibility with any remaining callers.
 struct TodayTonightCard: View {
     @Environment(AppStore.self) private var store
     let onOpenMeals: () -> Void
@@ -188,36 +282,35 @@ struct TodayTonightCard: View {
     }
 
     var body: some View {
-        // Opening Meals switches tabs, which plays RootView's selection haptic.
         Button(action: onOpenMeals) {
             HStack(spacing: Space.md) {
                 Image(systemName: "fork.knife")
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Palette.frFamsInk)
+                    .foregroundStyle(Palette.sdAmberInk)
                     .frame(width: 56, height: 56)
-                    .background(Palette.frFamsSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Palette.sdAmberSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Tonight")
                         .font(Typography.sectionTitle)
-                        .foregroundStyle(Palette.frInk)
+                        .foregroundStyle(Palette.sdInk)
                     Text(dinner?.title ?? "Dinner not planned · Plan tonight")
                         .font(Typography.body)
-                        .foregroundStyle(Palette.frInk2)
+                        .foregroundStyle(Palette.sdMuted)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Palette.frYouInk)
+                    .foregroundStyle(Palette.sdAction)
                     .frame(width: 44, height: 44)
-                    .background(Palette.frYouSoft, in: Circle())
+                    .background(Palette.sdWash, in: Circle())
                     .accessibilityHidden(true)
             }
             .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.frCard, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-            .cardShadow()
+            .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.sdRule, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
@@ -237,6 +330,7 @@ struct TodayEventRef: Identifiable {
 /// Read-only detail for a school-feed event (family events open the editable
 /// EventDetailSheet instead).
 struct SchoolAgendaDetail: View {
+    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let item: AgendaItem
 
@@ -245,7 +339,13 @@ struct SchoolAgendaDetail: View {
             List {
                 Text(item.title).font(Typography.title)
                 Text(item.time ?? "All day")
-                if let subtitle = item.subtitle { Text(subtitle) }
+                if let subtitle = item.subtitle, !subtitle.isEmpty {
+                    HStack {
+                        Text("Details").foregroundStyle(Palette.textSecond)
+                        Spacer()
+                        Text(subtitle).foregroundStyle(Palette.text)
+                    }
+                }
                 if let source = item.sourceLabel, !source.isEmpty {
                     HStack {
                         Text("Source").foregroundStyle(Palette.textSecond)
@@ -257,14 +357,23 @@ struct SchoolAgendaDetail: View {
                     HStack {
                         Text("Status").foregroundStyle(Palette.textSecond)
                         Spacer()
-                        Text("Moved")
+                        Text("Moved · was \(Agenda.displayMoved(prev))")
                             .font(Typography.caption.weight(.bold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Palette.amber.opacity(0.15), in: Capsule())
-                            .foregroundStyle(Palette.amber)
+                            .background(Palette.sdAmberSoft, in: Capsule())
+                            .foregroundStyle(Palette.sdAmberInk)
                             .accessibilityLabel("Moved, was \(Agenda.displayMoved(prev))")
                     }
+                }
+                Button {
+                    store.pendingCalendarDayKey = item.dayKey
+                    store.pendingCalendarMode = .day
+                    store.pendingTab = .calendar
+                    dismiss()
+                } label: {
+                    Label("Open day in Calendar", systemImage: "calendar")
+                        .frame(minHeight: 44)
                 }
             }
             .navigationTitle("Calendar event")

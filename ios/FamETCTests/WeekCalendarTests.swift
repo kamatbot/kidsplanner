@@ -86,4 +86,121 @@ final class WeekCalendarTests: XCTestCase {
                        DateComponents(year: 2026, month: 8, day: 26, hour: 16, minute: 0))
         XCTAssertEqual(WeekCalendarMath.timeString(for: slot.minute), "16:00")
     }
+
+    func testDayModeStaysDayEvenInLandscapeAndModesMatchSchoolDayOrder() {
+        XCTAssertEqual(CalendarMode.allCases, [.day, .week, .month])
+        XCTAssertEqual(CalendarMode.day.resolved(isLandscape: true), .day)
+        XCTAssertEqual(CalendarMode.day.resolved(isLandscape: false), .day)
+    }
+
+    func testTimetableModeIsolatesImportedTimetableAndSuppressesHomework() {
+        let regularSchoolEvent = CalendarEvent(
+            uid: "ev_school",
+            feedId: "sta-sport",
+            title: "U14 Football Match",
+            start: "2026-09-14T15:30:00Z",
+            end: "2026-09-14T17:00:00Z",
+            allDay: false,
+            location: "Main Pitch",
+            feedLabel: "Sport",
+            kidId: "kid_1",
+            isDeadline: false,
+            type: "event"
+        )
+        let timetableKid1 = CalendarEvent(
+            uid: "tt_1",
+            feedId: "sta-child-timetable",
+            title: "Double Maths",
+            start: "2026-09-14T09:00:00Z",
+            end: "2026-09-14T10:00:00Z",
+            allDay: false,
+            location: "Room 204",
+            feedLabel: "Timetable",
+            kidId: "kid_1",
+            isDeadline: false,
+            type: "event"
+        )
+        let timetableKid2 = CalendarEvent(
+            uid: "tt_2",
+            feedId: "sta-child-timetable",
+            title: "Art Studio",
+            start: "2026-09-14T10:15:00Z",
+            end: "2026-09-14T11:15:00Z",
+            allDay: false,
+            location: "Art Block",
+            feedLabel: "Timetable",
+            kidId: "kid_2",
+            isDeadline: false,
+            type: "event"
+        )
+        let familyAppointment = FamilyEvent(
+            id: "fe_1",
+            title: "Dentist",
+            date: "2026-09-14",
+            time: "17:30",
+            endTime: "18:00",
+            endDate: nil,
+            notes: nil,
+            location: "High St Dental",
+            category: "appointment",
+            kidId: "kid_1",
+            repeatRule: nil,
+            repeatUntil: nil,
+            seriesId: nil,
+            recurring: nil,
+            occurrenceDate: nil,
+            canEdit: true
+        )
+        let hw = HomeworkItem(
+            id: "hw_1",
+            kidId: "kid_1",
+            title: "Algebra Worksheet",
+            subject: "Maths",
+            dueDate: "2026-09-14",
+            dueTime: nil,
+            status: "todo",
+            effortMin: 25
+        )
+
+        let timetableView = CalendarDisplayData.resolve(
+            kidFilter: "kid_1",
+            isTimetable: true,
+            showHomework: true,
+            isParent: true,
+            events: [regularSchoolEvent, timetableKid1, timetableKid2],
+            familyEvents: [familyAppointment],
+            homework: [hw],
+            kidScope: nil
+        )
+        XCTAssertEqual(timetableView.events.map(\.uid), ["tt_1"])
+        XCTAssertTrue(timetableView.familyEvents.isEmpty)
+        XCTAssertTrue(timetableView.homework.isEmpty)
+
+        let regularNoHomework = CalendarDisplayData.resolve(
+            kidFilter: "kid_1",
+            isTimetable: false,
+            showHomework: false,
+            isParent: true,
+            events: [regularSchoolEvent, timetableKid1, timetableKid2],
+            familyEvents: [familyAppointment],
+            homework: [hw],
+            kidScope: nil
+        )
+        XCTAssertEqual(regularNoHomework.events.map(\.uid), ["ev_school"])
+        XCTAssertEqual(regularNoHomework.familyEvents.map(\.id), ["fe_1"])
+        XCTAssertTrue(regularNoHomework.homework.isEmpty)
+
+        let kidRegular = CalendarDisplayData.resolve(
+            kidFilter: nil,
+            isTimetable: false,
+            showHomework: true,
+            isParent: false,
+            events: [regularSchoolEvent, timetableKid1, timetableKid2],
+            familyEvents: [familyAppointment],
+            homework: [hw],
+            kidScope: "kid_1"
+        )
+        XCTAssertEqual(kidRegular.events.map(\.uid), ["ev_school"])
+        XCTAssertEqual(kidRegular.homework.map(\.id), ["hw_1"])
+    }
 }

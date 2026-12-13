@@ -1,39 +1,43 @@
 import Foundation
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
-// MARK: - Chat (native)
-//
-// Family group chat, native on iOS but backed by the SAME server thread as the
-// web. Playful, colorful bubbles (not a WhatsApp/Messenger clone): big rounded
-// bubbles, per-sender colored avatars, softly tinted outgoing
-// messages, GIFs (Giphy), and distinct animated cards for homework/calendar
-// system messages that deep-link to the item.
-//
-// Trips (docs/TRIPS-PLAN.md) generalized this from a single family thread to
-// one screen per ROOM ("family" or "trip:<tripId>", see `familyRoomId`) —
-// `roomId` defaults to the family room, so every pre-Trips call site
-// (`ChatScreen()`) renders exactly as before.
-//
-// The system keyboard and attachment panel share one measured input area.
-// The panel fills only the space not already reserved by keyboard avoidance.
+// MARK: - Chat (native, School Day fast-path)
+
+enum ChatSwipeReplyRule {
+    static let horizontalThreshold: CGFloat = 55
+    static let maxVerticalDrift: CGFloat = 32
+
+    static func isPredominantlyHorizontal(_ translation: CGSize) -> Bool {
+        translation.width > 0 && abs(translation.width) > abs(translation.height) * 1.4
+    }
+
+    static func shouldTrigger(_ translation: CGSize) -> Bool {
+        translation.width >= horizontalThreshold
+            && abs(translation.height) < maxVerticalDrift
+            && isPredominantlyHorizontal(translation)
+    }
+}
+
 struct ChatScreen<HeaderAccessory: View>: View {
     var roomId: String = familyRoomId
-    /// Room controls (the room pills). Same generic-with-default-EmptyView shape as
-    /// `SurfaceScaffold`'s `Trailing`.
     @ViewBuilder var headerAccessory: () -> HeaderAccessory
 
     @Environment(AppStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drafts: [String: String] = [:]
-    @State private var sendingRooms: Set<String> = []
-    @State private var failedRooms: Set<String> = []
+    @State private var replyTargets: [String: ChatReplyReference] = [:]
     @State private var isNearBottom = true
     @State private var hasUnreadMessages = false
     @State private var displayedRoomID: String?
     @State private var keyboardVisible = false
     @State private var inputBottom: CGFloat = 0
+    @State private var showSmileSheet = false
     @State private var showGifPicker = false
+    @State private var showShareHomework = false
+    @State private var showSharePlan = false
     @State private var hwRef: HWRef?
     @State private var eventRef: EVRef?
     @State private var newEventReq: NewEventReq?
@@ -44,6 +48,8 @@ struct ChatScreen<HeaderAccessory: View>: View {
     @State private var buzzAlert: BuzzAlert?
     @State private var isSendingBuzz = false
     @State private var composerFocused = false
+    @State private var pickupBannerError: String?
+    @State private var claimingPickup = false
     @State private var companion = KidCompanionStore()
     @State private var showCompanion = false
 
@@ -64,7 +70,6 @@ struct ChatScreen<HeaderAccessory: View>: View {
     }
     private var bottomInset: CGFloat { keyboardVisible ? 0 : baseInset }
     private var isFamilyRoom: Bool { roomId == familyRoomId }
-    /// The private per-user Cuety thread (docs/HERMES-THREADS-CONTRACT.md §1) — text only, no Buzz/GIF/attachments.
     private var isHermesRoom: Bool { roomId == "hermes" }
     private var isKidHermesRoom: Bool { isHermesRoom && store.me?.role == "kid" }
     private var accountCompanionScope: KidCompanionScope? { KidCompanionScope.current(in: store) }
@@ -72,9 +77,19 @@ struct ChatScreen<HeaderAccessory: View>: View {
     private var companionProfile: KidCompanionProfile? { companion.scope == companionScope ? companion.profile : nil }
     private var helperName: String { isKidHermesRoom ? (companionProfile?.name ?? "Your AI helper") : "Cuety" }
     private var currentMessages: [ChatMessage] { store.messagesByRoom[roomId] ?? [] }
+    private var optimisticItems: [OptimisticChatItem] { store.optimisticMessages(in: roomId) }
     private var draft: String {
         get { drafts[roomId, default: ""] }
         nonmutating set { drafts[roomId] = newValue }
+    }
+    private var activeReply: ChatReplyReference? {
+        get { replyTargets[roomId] }
+        nonmutating set { replyTargets[roomId] = newValue }
+    }
+
+    private var unclaimedPickupToday: FamilyEvent? {
+        guard isFamilyRoom, store.isParent else { return nil }
+        return TodayDecisionPriority.unclaimedPickup(from: store.visibleFamilyEvents, today: Agenda.todayKey())
     }
 
     var body: some View {
@@ -82,35 +97,32 @@ struct ChatScreen<HeaderAccessory: View>: View {
             ScreenBackground(glow: true)
             VStack(spacing: 0) {
                 header
-                Divider().overlay(Palette.border)
+                Divider().overlay(Palette.sdRule)
                 messages
-                if failedRooms.contains(roomId) {
-                    Label("Couldn't confirm delivery. Your draft is still here; check the chat before sending again.", systemImage: "wifi.exclamationmark")
-                        .font(Typography.caption)
-                        .foregroundStyle(Palette.textSecond)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(Space.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.panel)
-                        .accessibilityIdentifier("chat.send.failure")
+                if let pickupBannerError {
+                    HStack(spacing: Space.sm) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.sdAmberInk)
+                        Text(pickupBannerError)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.sdInk)
+                        Spacer()
+                        Button("Dismiss") { self.pickupBannerError = nil }
+                            .font(Typography.caption.weight(.semibold))
+                            .foregroundStyle(Palette.sdAction)
+                            .frame(minHeight: 44)
+                    }
+                    .padding(.horizontal, Space.md)
+                    .background(Palette.sdAmberSoft)
                 }
-                composer
+                composerArea
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.bottom, bottomInset)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: keyboardVisible)
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { inputBottom = $0 }
-        // activeRoomId's didSet restarts the chat loop with an immediate plain
-        // fetch as its first iteration — see AppStore.restartChatLoop — so
-        // messages render right away with no tap needed, whether this is a
-        // native tab page, the iPad docked column, or the slide-over sheet.
-        // The onChange covers the iPad docked column, where a room switch
-        // changes `roomId` on an already-appeared screen (no onAppear refires).
         .onAppear { displayedRoomID = roomId; store.activeRoomId = roomId; store.markChatRead(roomId) }
-        // If this screen came from a push tap, NotificationHandler already
-        // started the fetch before navigation. Consume that in-flight result
-        // immediately instead of waiting for the chat loop's first request.
         .task(id: roomId) { await store.consumeNotificationChatPrefetch(roomId: roomId) }
         .task(id: companionScope) {
             guard !Task.isCancelled else { return }
@@ -120,7 +132,8 @@ struct ChatScreen<HeaderAccessory: View>: View {
         }
         .onChange(of: companionScope) { _, _ in showCompanion = false; companion.clear() }
         .onChange(of: accountCompanionScope) { _, _ in
-            drafts["hermes"] = nil; sendingRooms.remove("hermes"); failedRooms.remove("hermes")
+            drafts["hermes"] = nil
+            replyTargets["hermes"] = nil
         }
         .onChange(of: companionProfile?.name) { _, name in
             if isKidHermesRoom, let name, let index = store.chatRooms.firstIndex(where: { $0.roomId == "hermes" }) {
@@ -132,6 +145,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
             displayedRoomID = newValue
             store.activeRoomId = newValue
             store.markChatRead(newValue)
+            pickupBannerError = nil
             isNearBottom = true
             hasUnreadMessages = false
             scrollToBottom(animated: false)
@@ -139,9 +153,18 @@ struct ChatScreen<HeaderAccessory: View>: View {
         .onChange(of: store.me?.id) { _, _ in
             composerFocused = false
             drafts = [:]
-            sendingRooms = []
-            failedRooms = []
+            replyTargets = [:]
+            pickupBannerError = nil
             isSendingBuzz = false
+        }
+        .onChange(of: store.needsAuth) { _, needsAuth in
+            if needsAuth {
+                composerFocused = false
+                drafts = [:]
+                replyTargets = [:]
+                pickupBannerError = nil
+                isSendingBuzz = false
+            }
         }
         .onDisappear {
             composerFocused = false
@@ -160,8 +183,44 @@ struct ChatScreen<HeaderAccessory: View>: View {
         .sheet(isPresented: $showCompanion) {
             if let scope = companionScope { KidCompanionView(model: companion, scope: scope).environment(store) }
         }
+        .sheet(isPresented: $showSmileSheet) {
+            ChatSmileSheet(
+                onSelectSticker: { sticker in sendSticker(sticker) },
+                onSelectEmoji: { emoji in
+                    draft += emoji
+                    composerFocused = true
+                },
+                onSelectGif: { gif in Task { await store.sendGif(gif, roomId: roomId) } }
+            )
+        }
         .sheet(isPresented: $showGifPicker) {
             GifPickerSheet { gif in Task { await store.sendGif(gif, roomId: roomId) } }
+        }
+        .sheet(isPresented: $showShareHomework) {
+            ShareHomeworkChatSheet { hw in
+                let text = store.isParent ? "Let's check on \(hw.title)" : "Sharing homework: \(hw.title)"
+                store.enqueueChatMessage(
+                    text: text,
+                    card: ["type": "homework", "id": hw.id, "title": hw.title],
+                    replyTo: consumeReply(for: roomId),
+                    roomId: roomId
+                )
+                scrollToBottom(animated: true)
+            }
+        }
+        .sheet(isPresented: $showSharePlan) {
+            SharePlanChatSheet { item in
+                let when = item.time.map { "\(Agenda.dayLabel(item.dayKey)) · \($0)" } ?? Agenda.dayLabel(item.dayKey)
+                let summary = "\(item.title) · \(when)"
+                let card: [String: Any]? = item.familyEvent.map { ["type": "event", "id": $0.id, "title": $0.title] }
+                store.enqueueChatMessage(
+                    text: summary,
+                    card: card,
+                    replyTo: consumeReply(for: roomId),
+                    roomId: roomId
+                )
+                scrollToBottom(animated: true)
+            }
         }
         .sheet(item: $hwRef) { ref in HomeworkDetailSheet(homeworkId: ref.id) }
         .sheet(item: $eventRef) { ref in EventDetailSheet(eventId: ref.id) }
@@ -199,8 +258,6 @@ struct ChatScreen<HeaderAccessory: View>: View {
 
     // MARK: Header
 
-    /// No title rows: the room pills already name each room, and every
-    /// room's empty state says whose thread it is.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
@@ -209,7 +266,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
                     Button { composerFocused = false; showCompanion = true } label: {
                         Image(systemName: isKidHermesRoom ? "paintpalette" : "person.2.badge.gearshape")
                             .font(.title3).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).foregroundStyle(Palette.accent)
+                    }.buttonStyle(.plain).foregroundStyle(Palette.sdAction)
                         .accessibilityLabel(isKidHermesRoom ? "Customize companion" : "Kids’ AI companion settings")
                         .accessibilityIdentifier("companion.open")
                 }
@@ -217,7 +274,7 @@ struct ChatScreen<HeaderAccessory: View>: View {
             if isKidHermesRoom && companionProfile?.enabled != true {
                 HStack(alignment: .top, spacing: Space.sm) {
                     Text(companion.loading ? "Loading your AI helper…" : companionProfile != nil ? "Chat is paused. A parent can enable your AI helper." : "Couldn't load your companion settings.")
-                        .font(Typography.caption).foregroundStyle(Palette.textSecond)
+                        .font(Typography.caption).foregroundStyle(Palette.sdMuted)
                         .fixedSize(horizontal: false, vertical: true)
                     if !companion.loading && companionProfile == nil, let scope = companionScope {
                         Button("Retry") { Task { await companion.load(for: scope, isCurrent: { companionScope == scope }) } }
@@ -231,18 +288,9 @@ struct ChatScreen<HeaderAccessory: View>: View {
 
     // MARK: Messages
 
-    // First-layout race fix (device bug, builds 21-22): a LazyVStack whose
-    // rows arrive AFTER initial layout keeps a stale visible region — rows
-    // exist in store.messages but never materialize until a gesture forces
-    // recalculation (and card rows gated on onAppear stayed invisible).
-    // Repair: plain VStack (the server caps the window at 200 messages, so
-    // laziness buys nothing), iOS 18 ScrollPosition + scrollTargetLayout for
-    // a stable programmatic position, and a bottom scroll AFTER the updated
-    // content has laid out — unanimated for the initial population.
     private var messages: some View {
-        // ForEach may evaluate retained rows after the store changes. Both the
-        // row and its date predecessor must come from this immutable snapshot.
         let snapshot = currentMessages
+        let optimisticSnapshot = optimisticItems
         let seenBy = store.seenBy(in: roomId)
         return ScrollView {
             VStack(spacing: Space.md) {
@@ -250,36 +298,53 @@ struct ChatScreen<HeaderAccessory: View>: View {
                     if index == 0 || ChatTime.day(m.createdAt) != ChatTime.day(snapshot[index - 1].createdAt) {
                         Text(ChatTime.day(m.createdAt))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Palette.textSecond)
+                            .foregroundStyle(Palette.sdMuted)
                             .padding(.horizontal, 14).padding(.vertical, 6)
-                            .background(Palette.panel.opacity(0.9), in: Capsule())
+                            .background(Palette.sdCard.opacity(0.95), in: Capsule())
                             .padding(.vertical, 4)
                     }
-                    ChatMessageRow(message: m,
-                                   isMine: store.isMine(m),
-                                   senderName: isKidHermesRoom && m.senderType == "agent" ? helperName : store.senderName(for: m),
-                                   onTapCard: handleCardTap,
-                                   roomId: roomId,
-                                   canAddToCalendar: isFamilyRoom,
-                                   onAddToCalendar: handleAddToCalendar,
-                                   canAddToShopping: isFamilyRoom,
-                                   onAddToShopping: handleAddToShopping,
-                                   onPinToNotes: handlePinToNotes,
-                                   canImportMealPlan: canImportMealPlan(m),
-                                   onImportMealPlan: handleMealPlanImport,
-                                   canImportTripItinerary: canImportTripItinerary(m),
-                                   onImportTripItinerary: handleTripItineraryImport,
-                                   companionProfile: isKidHermesRoom && m.senderType == "agent" ? companionProfile : nil)
-                        .equatable()
-                        .id(m.id)
+                    ChatMessageRow(
+                        message: m,
+                        isMine: store.isMine(m),
+                        senderName: isKidHermesRoom && m.senderType == "agent" ? helperName : store.senderName(for: m),
+                        onTapCard: handleCardTap,
+                        roomId: roomId,
+                        canReply: !m.deleted && !isHermesRoom,
+                        onReply: handleReply,
+                        canAddToCalendar: isFamilyRoom,
+                        onAddToCalendar: handleAddToCalendar,
+                        canAddToShopping: isFamilyRoom,
+                        onAddToShopping: handleAddToShopping,
+                        onPinToNotes: handlePinToNotes,
+                        canImportMealPlan: canImportMealPlan(m),
+                        onImportMealPlan: handleMealPlanImport,
+                        canImportTripItinerary: canImportTripItinerary(m),
+                        onImportTripItinerary: handleTripItineraryImport,
+                        companionProfile: isKidHermesRoom && m.senderType == "agent" ? companionProfile : nil
+                    )
+                    .equatable()
+                    .id(m.id)
                     if let seenBy, seenBy.messageId == m.id {
                         Text(seenBy.text)
                             .font(.caption2)
-                            .foregroundStyle(Palette.textSecond)
+                            .foregroundStyle(Palette.sdMuted)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, -Space.sm)
                             .accessibilityIdentifier("chat-seen-by")
                     }
+                }
+
+                ForEach(optimisticSnapshot) { item in
+                    OptimisticChatRow(
+                        item: item,
+                        onRetry: {
+                            store.retryChatMessage(roomId: roomId, clientMessageId: item.clientMessageId)
+                        },
+                        onDismiss: {
+                            store.dismissFailedChatMessage(roomId: roomId, clientMessageId: item.clientMessageId)
+                        }
+                    )
+                    .id("opt-\(item.clientMessageId)")
                 }
             }
             .scrollTargetLayout()
@@ -290,8 +355,6 @@ struct ChatScreen<HeaderAccessory: View>: View {
         .scrollPosition($scrollPos, anchor: .bottom)
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
-        // Tapping the chat body dismisses the keyboard (fires alongside any
-        // card/button tap without blocking it).
         .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
         .overlay { emptyOrLoading }
         .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -310,8 +373,8 @@ struct ChatScreen<HeaderAccessory: View>: View {
                         .font(Typography.label.weight(.semibold))
                         .padding(.horizontal, Space.lg)
                         .frame(minHeight: 44)
-                        .foregroundStyle(Palette.onAccent)
-                        .background(Palette.accent, in: Capsule())
+                        .foregroundStyle(Palette.sdOnViolet)
+                        .background(Palette.sdViolet, in: Capsule())
                 }
                 .padding(Space.sm)
                 .accessibilityIdentifier("chat.newMessages")
@@ -325,6 +388,10 @@ struct ChatScreen<HeaderAccessory: View>: View {
                 hasUnreadMessages = true
             }
         }
+        .onChange(of: optimisticItems.last?.clientMessageId) { _, newID in
+            guard newID != nil else { return }
+            scrollToBottom(animated: true)
+        }
         .onChange(of: keyboardVisible) { _, v in if v && isNearBottom { scrollToBottom(animated: true) } }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -332,8 +399,8 @@ struct ChatScreen<HeaderAccessory: View>: View {
     @ViewBuilder private var emptyOrLoading: some View {
         if isFamilyRoom && store.family == nil {
             emptyState(icon: "person.2.slash", title: "No family yet", detail: "Join or create a family to start chatting.")
-        } else if currentMessages.isEmpty {
-            if store.isRefreshing { ProgressView().tint(Palette.accent) }
+        } else if currentMessages.isEmpty && optimisticItems.isEmpty {
+            if store.isRefreshing { ProgressView().tint(Palette.sdViolet) }
             else if isFamilyRoom {
                 emptyState(icon: "bubble.left.and.bubble.right", title: "No messages yet", detail: "Say hi to the family! 👋")
             } else if isHermesRoom {
@@ -345,13 +412,11 @@ struct ChatScreen<HeaderAccessory: View>: View {
     }
 
     private func handleCardTap(_ card: ChatCard) {
+        guard card.isPrivate != true else { return }
         if card.type == "homework" { hwRef = HWRef(id: card.id) }
         else if card.type == "event" { eventRef = EVRef(id: card.id) }
     }
 
-    /// A Trip id is meaningful here only when the currently displayed room
-    /// uses the server's exact `trip:<tripId>` scope. The suffix is kept
-    /// untouched for the API path and must be nonempty.
     private var currentTripId: String? {
         guard roomId.hasPrefix("trip:") else { return nil }
         let tripId = String(roomId.dropFirst("trip:".count))
@@ -370,10 +435,6 @@ struct ChatScreen<HeaderAccessory: View>: View {
         mealPlanRef = MealPlanRef(id: message.id, dateMode: MealPlanDateMode(messageText: message.text))
     }
 
-    /// Trip chat responses have carried the room scope in `familyId` since
-    /// the shared chat store was introduced. Current server responses also
-    /// include `roomId`; accepting a missing roomId preserves old cached Trip
-    /// messages while rejecting any conflicting scope.
     private func canImportTripItinerary(_ message: ChatMessage) -> Bool {
         guard let currentTripId,
               store.isParent,
@@ -396,20 +457,40 @@ struct ChatScreen<HeaderAccessory: View>: View {
         Haptics.selection()
         tripItineraryRef = TripItineraryRef(tripId: currentTripId, messageId: message.id)
     }
+
+    private func handleReply(_ message: ChatMessage) {
+        guard !message.deleted, !isHermesRoom else { return }
+        let sender = store.senderName(for: message)
+        let snippet = String(message.previewText.prefix(85))
+        replyTargets[roomId] = ChatReplyReference(messageId: message.id, senderName: sender, snippet: snippet)
+        composerFocused = true
+    }
+
     private func handleAddToCalendar(_ message: ChatMessage) {
         guard isFamilyRoom, !message.deleted,
               !message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               message.card == nil else { return }
-        newEventReq = NewEventReq(messageId: message.id,
-                                  title: message.text,
-                                  time: parseTime(from: message.text))
+        Haptics.selection()
+        store.pendingEventDraftFromChat = ChatEventDraft(
+            title: message.text,
+            date: Agenda.todayKey(),
+            time: parseTime(from: message.text),
+            kidId: nil,
+            location: nil,
+            notes: nil,
+            sourceMessageId: message.id
+        )
+        store.pendingCalendarDayKey = Agenda.todayKey()
+        store.pendingTab = .calendar
     }
+
     private func handleAddToShopping(_ message: ChatMessage) {
         guard isFamilyRoom, !message.deleted,
               !message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               message.card == nil else { return }
         newShoppingReq = NewShoppingReq(messageId: message.id, text: message.text)
     }
+
     private func handlePinToNotes(_ message: ChatMessage) {
         Haptics.selection()
         Task {
@@ -418,10 +499,8 @@ struct ChatScreen<HeaderAccessory: View>: View {
                                  ref: ["kind": "chat", "id": message.id, "context": message.text])
         }
     }
+
     private func scrollToBottom(animated: Bool) {
-        // Defer one tick so the scroll targets the CONTENT SIZE that includes
-        // the rows this update just added, then pin to the bottom edge —
-        // ScrollPosition tracks the edge through any late layout growth.
         DispatchQueue.main.async {
             if animated && !reduceMotion {
                 withAnimation(.easeOut(duration: 0.2)) { scrollPos.scrollTo(edge: .bottom) }
@@ -431,42 +510,172 @@ struct ChatScreen<HeaderAccessory: View>: View {
         }
     }
 
-    // MARK: Composer (+ menu + wide input + circular send)
+    // MARK: Composer + Quick Replies + Quoted Reply Strip
 
-    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sendingRooms.contains(roomId) && !isSendingBuzz && (!isKidHermesRoom || companionProfile?.enabled == true) }
-    private var canBuzz: Bool { canSend && !isSendingBuzz && !isHermesRoom }
+    private var hasTextDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSendMessage: Bool {
+        !isSendingBuzz && (!isKidHermesRoom || companionProfile?.enabled == true) && (hasTextDraft || !isHermesRoom)
+    }
+    private var canBuzz: Bool { hasTextDraft && !isSendingBuzz && !isHermesRoom }
 
-    private var composer: some View {
-        ChatComposerAddMenu(
-            text: Binding(get: { draft }, set: { draft = $0 }),
-            isFocused: $composerFocused,
-            keyboardDocked: $keyboardVisible,
-            placeholder: isHermesRoom ? "Message \(helperName)…" : (isFamilyRoom ? "Message the family…" : "Message the trip…"),
-            canBuzz: canBuzz,
-            canSend: canSend,
-            sendingMessage: sendingRooms.contains(roomId),
-            // Cuety is text only (docs/HERMES-THREADS-CONTRACT.md §3/§4):
-            // no Buzz, GIF, media/attachments, or emoji-style pickers — hiding
-            // the "+" menu removes all of them in one place (Buzz's own gate
-            // below is defense in depth, not the only guard).
-            attachmentsEnabled: !isHermesRoom,
-            inputBottom: inputBottom,
-            onSubmit: send,
-            onGif: {
-                composerFocused = false
-                showGifPicker = true
-            },
-            onBuzz: requestBuzz,
-            onSend: { picked in
-                try await store.sendCompressedAttachment(picked, roomId: roomId)
-            },
-            // Voice clips skip photo/video compression: they are already a
-            // small AAC .m4a uploaded as audio/mp4 with durationMs.
-            onSendVoice: { recording in
-                try await store.sendAttachment(recording, roomId: roomId)
+    private var showsQuickReplies: Bool {
+        isFamilyRoom && !hasTextDraft && activeReply == nil && !composerFocused
+    }
+
+    @ViewBuilder
+    private var composerArea: some View {
+        VStack(spacing: 0) {
+            if showsQuickReplies {
+                quickRepliesBar
             }
-        )
-        .disabled(isKidHermesRoom && companionProfile?.enabled != true)
+            if let reply = activeReply {
+                quotedReplyStrip(reply)
+            }
+            SchoolDayChatComposer(
+                text: Binding(get: { draft }, set: { draft = $0 }),
+                isFocused: $composerFocused,
+                keyboardDocked: $keyboardVisible,
+                placeholder: isHermesRoom ? "Message \(helperName)…" : (isFamilyRoom ? "Message the family…" : "Message the trip…"),
+                hasDraft: hasTextDraft,
+                canSend: canSendMessage,
+                canBuzz: canBuzz,
+                attachmentsEnabled: !isHermesRoom,
+                inputBottom: inputBottom,
+                onSubmitOrHeart: sendOrHeart,
+                onSmile: {
+                    composerFocused = false
+                    showSmileSheet = true
+                },
+                onGif: {
+                    composerFocused = false
+                    showGifPicker = true
+                },
+                onBuzz: requestBuzz,
+                onShareHomework: {
+                    composerFocused = false
+                    showShareHomework = true
+                },
+                onSharePlan: {
+                    composerFocused = false
+                    showSharePlan = true
+                },
+                onSendAttachment: { picked in
+                    try await store.sendCompressedAttachment(picked, roomId: roomId)
+                },
+                onSendVoice: { recording in
+                    try await store.sendAttachment(recording, roomId: roomId)
+                }
+            )
+            .disabled(isKidHermesRoom && companionProfile?.enabled != true)
+        }
+    }
+
+    @ViewBuilder
+    private var quickRepliesBar: some View {
+        let pickup = unclaimedPickupToday
+        let hasIncoming = currentMessages.last.map { !store.isMine($0) && !$0.deleted } ?? false
+        if pickup != nil || hasIncoming {
+            ScrollView(.horizontal) {
+                HStack(spacing: Space.sm) {
+                    if let pickup {
+                        Button {
+                            claimPickupFromChat(pickup)
+                        } label: {
+                            Label(claimingPickup ? "Claiming…" : "I'll pick up", systemImage: "car.fill")
+                                .font(Typography.label.weight(.semibold))
+                                .foregroundStyle(Palette.sdOnViolet)
+                                .padding(.horizontal, Space.md)
+                                .frame(minHeight: 38)
+                                .background(Palette.sdViolet, in: Capsule())
+                        }
+                        .buttonStyle(PressableStyle())
+                        .disabled(claimingPickup)
+                        .accessibilityIdentifier("chat.quick.pickup")
+
+                        quickReplyChip("What time?")
+                        quickReplyChip("👍")
+                    } else {
+                        quickReplyChip("On my way")
+                        quickReplyChip("Got it!")
+                        quickReplyChip("👍")
+                    }
+                }
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.xs)
+            }
+            .scrollIndicators(.hidden)
+            .background(Palette.sdPaper.opacity(0.95))
+            .accessibilityIdentifier("chat.quickReplies")
+        }
+    }
+
+    private func quickReplyChip(_ text: String) -> some View {
+        Button {
+            Haptics.selection()
+            store.enqueueChatMessage(text: text, roomId: roomId)
+            scrollToBottom(animated: true)
+        } label: {
+            Text(text)
+                .font(Typography.label.weight(.semibold))
+                .foregroundStyle(Palette.sdAction)
+                .padding(.horizontal, Space.md)
+                .frame(minHeight: 38)
+                .background(Palette.sdWash, in: Capsule())
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func quotedReplyStrip(_ reply: ChatReplyReference) -> some View {
+        HStack(spacing: Space.sm) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Palette.sdViolet)
+                .frame(width: 3, height: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Replying to \(reply.senderName ?? "message")")
+                    .font(Typography.caption.weight(.bold))
+                    .foregroundStyle(Palette.sdAction)
+                if let snippet = reply.snippet, !snippet.isEmpty {
+                    Text(snippet)
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.sdMuted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Space.sm)
+            Button {
+                Haptics.selection()
+                replyTargets[roomId] = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Palette.sdMuted)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel reply")
+            .accessibilityIdentifier("chat.replyStrip.cancel")
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, 4)
+        .background(Palette.sdCard)
+        .overlay(Divider().overlay(Palette.sdRule), alignment: .top)
+        .accessibilityIdentifier("chat.replyStrip")
+    }
+
+    private func claimPickupFromChat(_ pickup: FamilyEvent) {
+        guard !claimingPickup else { return }
+        claimingPickup = true
+        pickupBannerError = nil
+        Task {
+            let err = await store.claimPickup(eventId: pickup.id, action: "claim")
+            claimingPickup = false
+            if let err {
+                pickupBannerError = err
+                Haptics.notify(.error)
+            } else {
+                Haptics.notify(.success)
+            }
+        }
     }
 
     private func requestBuzz() {
@@ -487,8 +696,6 @@ struct ChatScreen<HeaderAccessory: View>: View {
             do {
                 try await store.sendBuzz(text: text, roomId: targetRoom)
                 guard store.me?.id == accountID else { return }
-                // If the user edited the composer while the request was in
-                // flight, keep that newer draft instead of clearing it.
                 if drafts[targetRoom]?.trimmingCharacters(in: .whitespacesAndNewlines) == text {
                     drafts[targetRoom] = ""
                 }
@@ -502,53 +709,808 @@ struct ChatScreen<HeaderAccessory: View>: View {
         }
     }
 
-    private func send() {
-        guard canSend else { return }
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+    private func consumeReply(for targetRoom: String) -> ChatReplyReference? {
+        let quote = replyTargets[targetRoom]
+        replyTargets[targetRoom] = nil
+        return quote
+    }
+
+    private func sendOrHeart() {
+        guard canSendMessage else { return }
         let targetRoom = roomId
-        let accountID = store.me?.id
-        let helperScope = accountCompanionScope
-        sendingRooms.insert(targetRoom)
-        failedRooms.remove(targetRoom)
-        Haptics.selection()
-        Task {
-            let sent = await store.send(text: text, roomId: targetRoom)
-            guard store.me?.id == accountID, targetRoom != "hermes" || accountCompanionScope == helperScope else { return }
-            sendingRooms.remove(targetRoom)
-            if sent {
-                if drafts[targetRoom]?.trimmingCharacters(in: .whitespacesAndNewlines) == text {
-                    drafts[targetRoom] = ""
-                }
-                if displayedRoomID == targetRoom { scrollToBottom(animated: true) }
-            } else {
-                failedRooms.insert(targetRoom)
-            }
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let payloadText = trimmed.isEmpty ? "❤️" : trimmed
+        let quote = consumeReply(for: targetRoom)
+        if !trimmed.isEmpty {
+            drafts[targetRoom] = ""
         }
+        Haptics.selection()
+        store.enqueueChatMessage(text: payloadText, replyTo: quote, roomId: targetRoom)
+        if !trimmed.isEmpty {
+            composerFocused = true
+        }
+        scrollToBottom(animated: true)
+    }
+
+    private func sendSticker(_ sticker: ChatSticker) {
+        let targetRoom = roomId
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let quote = consumeReply(for: targetRoom)
+        drafts[targetRoom] = ""
+        Haptics.impact(.light)
+        store.enqueueChatMessage(text: trimmed, replyTo: quote, sticker: sticker, roomId: targetRoom)
+        scrollToBottom(animated: true)
     }
 
     private func emptyState(icon: String, title: String, detail: String) -> some View {
         VStack(spacing: Space.md) {
-            Image(systemName: icon).font(.system(size: 34, weight: .semibold)).foregroundStyle(Palette.accent)
-            Text(title).font(Typography.cardTitle).foregroundStyle(Palette.text)
-            Text(detail).font(Typography.body).foregroundStyle(Palette.textSecond).multilineTextAlignment(.center)
+            Image(systemName: icon).font(.system(size: 34, weight: .semibold)).foregroundStyle(Palette.sdViolet)
+            Text(title).font(Typography.cardTitle).foregroundStyle(Palette.sdInk)
+            Text(detail).font(Typography.body).foregroundStyle(Palette.sdMuted).multilineTextAlignment(.center)
         }
         .padding(Space.xl)
     }
 }
 
-/// Convenience: no header accessory. Mirrors `SurfaceScaffold`'s
-/// `Trailing == EmptyView` extension.
 extension ChatScreen where HeaderAccessory == EmptyView {
     init(roomId: String = familyRoomId) {
         self.init(roomId: roomId, headerAccessory: { EmptyView() })
     }
 }
 
+// MARK: - School Day fast-path composer
+
+private struct SchoolDayChatComposer: View {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+    @Binding var keyboardDocked: Bool
+    let placeholder: String
+    let hasDraft: Bool
+    let canSend: Bool
+    let canBuzz: Bool
+    let attachmentsEnabled: Bool
+    let inputBottom: CGFloat
+    let onSubmitOrHeart: () -> Void
+    let onSmile: () -> Void
+    let onGif: () -> Void
+    let onBuzz: () -> Void
+    let onShareHomework: () -> Void
+    let onSharePlan: () -> Void
+    let onSendAttachment: (ChatPickedAttachment) async throws -> Void
+    let onSendVoice: (ChatPickedAttachment) async throws -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var recorder = ChatVoiceRecorder()
+    @State private var voiceSend: ((ChatPickedAttachment) async throws -> Void)?
+    @State private var isSendingVoice = false
+    @State private var failedVoice: ChatPickedAttachment?
+    @State private var voiceError: String?
+    @State private var voiceNotice: String?
+    @State private var showMicDenied = false
+    @State private var showsAttachments = false
+    @State private var keyboardTop: CGFloat?
+    @State private var restingBottom: CGFloat = 0
+    @State private var lastKeyboardHeight: CGFloat = 300
+    @State private var returningToKeyboard = false
+    @FocusState private var fieldFocused: Bool
+    @State private var pickerKind: PickerKind?
+    @State private var isSendingAttachment = false
+    @State private var attachmentError: String?
+    @State private var failedAttachment: ChatPickedAttachment?
+    @State private var pickedSend: ((ChatPickedAttachment) async throws -> Void)?
+
+    private enum PickerKind: String, Identifiable {
+        case photoVideo, camera, file
+        var id: String { rawValue }
+    }
+
+    private var keyboardHeight: CGFloat { keyboardTop.map { max(0, restingBottom - $0) } ?? 0 }
+    private var reservedHeight: CGFloat {
+        showsAttachments || returningToKeyboard ? max(0, lastKeyboardHeight - keyboardHeight) : 0
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if recorder.isRecording {
+                ChatVoiceRecordingStrip(recorder: recorder,
+                                        onCancel: cancelVoiceRecording,
+                                        onSend: finishVoiceRecording)
+                    .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+                    .background(Palette.sdCard)
+                    .overlay(Divider().overlay(Palette.sdRule), alignment: .top)
+            } else {
+                inputRow
+            }
+
+            ZStack(alignment: .top) {
+                if attachmentsEnabled && showsAttachments {
+                    attachmentPanel
+                }
+            }
+            .frame(height: reservedHeight)
+            .clipped()
+        }
+        .onChange(of: isFocused) { _, focused in
+            if !focused {
+                showsAttachments = false
+                returningToKeyboard = false
+                fieldFocused = false
+            } else if !showsAttachments {
+                fieldFocused = true
+            }
+        }
+        .onChange(of: fieldFocused) { _, focused in
+            if focused {
+                if showsAttachments { returningToKeyboard = true }
+                showsAttachments = false
+                isFocused = true
+            } else if !showsAttachments {
+                isFocused = false
+            }
+        }
+        .onChange(of: inputBottom, initial: true) { _, bottom in
+            if !isFocused && !showsAttachments { restingBottom = bottom }
+        }
+        .onChange(of: keyboardHeight > 0 || showsAttachments || returningToKeyboard) { _, active in
+            keyboardDocked = active
+        }
+        .onChange(of: keyboardHeight) { _, height in
+            if height > 0 && !showsAttachments { lastKeyboardHeight = height }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                  let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }),
+                  let window = scene.windows.first(where: \.isKeyWindow) else { return }
+            let converted = window.convert(frame, from: window.screen.coordinateSpace)
+            let docked = converted.minY < window.bounds.maxY
+                && converted.maxY >= window.bounds.maxY - 1
+                && converted.width >= window.bounds.width * 0.8
+            let duration = notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+            withAnimation(reduceMotion ? nil : .easeOut(duration: duration)) {
+                keyboardTop = docked && fieldFocused ? converted.minY : nil
+                if fieldFocused { returningToKeyboard = false }
+            }
+        }
+        .sheet(item: $pickerKind) { kind in
+            switch kind {
+            case .photoVideo: ComposerPhotoVideoPicker { handlePicked($0) }
+            case .camera: ComposerCameraPicker { handlePicked($0) }
+            case .file: ComposerDocumentPicker { handlePicked($0) }
+            }
+        }
+        .alert("Attachment not sent", isPresented: Binding(
+            get: { attachmentError != nil },
+            set: { if !$0 { attachmentError = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { discardFailedAttachment() }
+            Button("Retry") {
+                if let failedAttachment { handlePicked(failedAttachment) }
+            }
+        } message: {
+            Text(attachmentError ?? "Please try again.")
+        }
+        .modifier(ChatVoiceComposerAlerts(voiceError: $voiceError,
+                                          voiceNotice: $voiceNotice,
+                                          showMicDenied: $showMicDenied,
+                                          onRetry: { if let failedVoice { sendVoice(failedVoice) } },
+                                          onDiscard: discardFailedVoice))
+        .onChange(of: recorder.reachedLimit) { _, hit in
+            if hit { finishVoiceRecording() }
+        }
+        .onChange(of: recorder.wasInterrupted) { _, interrupted in
+            guard interrupted else { return }
+            recorder.acknowledgeInterruption()
+            voiceSend = nil
+            voiceNotice = "Recording stopped because another app or a call needed the microphone. Nothing was sent."
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, recorder.isRecording {
+                recorder.cancel()
+                voiceSend = nil
+            }
+        }
+        .onDisappear {
+            if recorder.isRecording {
+                recorder.cancel()
+                voiceSend = nil
+            }
+        }
+    }
+
+    private var inputRow: some View {
+        HStack(alignment: .bottom, spacing: Space.sm) {
+            if attachmentsEnabled {
+                Button {
+                    Haptics.selection()
+                    if showsAttachments {
+                        returningToKeyboard = true
+                        showsAttachments = false
+                        fieldFocused = true
+                    } else {
+                        if keyboardHeight > 0 { lastKeyboardHeight = keyboardHeight }
+                        showsAttachments = true
+                        fieldFocused = false
+                    }
+                    isFocused = true
+                } label: {
+                    Group {
+                        if isSendingAttachment || isSendingVoice {
+                            ProgressView().tint(Palette.sdAction)
+                        } else {
+                            Image(systemName: showsAttachments ? "keyboard" : "plus")
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(Palette.sdAction)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .background(Palette.sdWash, in: Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(showsAttachments ? "Show keyboard" : "More chat actions")
+                .accessibilityIdentifier("chat.attachments.toggle")
+
+                Button {
+                    Haptics.selection()
+                    showsAttachments = false
+                    fieldFocused = false
+                    onSmile()
+                } label: {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(Palette.sdMuted)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Stickers, emoji, and GIFs")
+                .accessibilityIdentifier("chat.smile.toggle")
+            }
+
+            TextField(placeholder, text: $text, axis: .vertical)
+                .font(.body)
+                .foregroundStyle(Palette.sdInk)
+                .lineLimit(1...5)
+                .focused($fieldFocused)
+                .onSubmit {
+                    if hasDraft { onSubmitOrHeart() }
+                }
+                .padding(.horizontal, Space.md).padding(.vertical, 11)
+                .background(Palette.sdCard2, in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.sdRule, lineWidth: 1).allowsHitTesting(false))
+                .accessibilityIdentifier("chat.composer")
+
+            Button(action: onSubmitOrHeart) {
+                Group {
+                    if hasDraft {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Palette.sdOnViolet)
+                    } else {
+                        Text("❤️")
+                            .font(.system(size: 20))
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(hasDraft ? (canSend ? Palette.sdViolet : Palette.sdSubtle) : Palette.sdWash, in: Circle())
+            }
+            .disabled(!canSend)
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(hasDraft ? "Send message" : "Send a heart")
+            .accessibilityIdentifier("chat.send")
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+        .background(Palette.sdCard)
+        .overlay(Divider().overlay(Palette.sdRule), alignment: .top)
+    }
+
+    private var attachmentPanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 16) {
+                    panelAction("Photos", icon: "photo.on.rectangle.angled", color: Palette.blue, id: "photos") {
+                        selectAttachment(.photoVideo)
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        panelAction("Camera", icon: "camera.fill", color: Palette.coral, id: "camera") {
+                            selectAttachment(.camera)
+                        }
+                    }
+                    panelAction("Files", icon: "doc.fill", color: Palette.teal, id: "files") {
+                        selectAttachment(.file)
+                    }
+                    panelAction("Voice", icon: "mic.fill", color: Palette.sdAction, id: "voice") {
+                        startVoiceRecording()
+                    }
+                    panelAction("Homework", icon: "book.closed.fill", color: Palette.sdAmberInk, id: "homework") {
+                        closePanel()
+                        onShareHomework()
+                    }
+                    panelAction("Share plan", icon: "calendar.badge.plus", color: Palette.sdPlanInk, id: "plan") {
+                        closePanel()
+                        onSharePlan()
+                    }
+                    panelAction("GIFs", icon: "face.smiling.fill", color: Palette.sdViolet, id: "gifs") {
+                        closePanel()
+                        onGif()
+                    }
+                    panelAction("Buzz", icon: "wave.3.right.circle.fill", color: Palette.amber, id: "buzz") {
+                        closePanel()
+                        onBuzz()
+                    }
+                    .disabled(!canBuzz)
+                }
+            }
+            .padding(Space.lg)
+        }
+        .background(Palette.sdCard)
+        .accessibilityIdentifier("chat.attachments.panel")
+    }
+
+    private func panelAction(_ title: String, icon: String, color: Color, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(color)
+                    .frame(width: 54, height: 50)
+                    .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Palette.sdInk)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 76)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(isSendingAttachment)
+        .accessibilityIdentifier("chat.attachments.\(id)")
+    }
+
+    private func closePanel() {
+        isFocused = false
+        fieldFocused = false
+        showsAttachments = false
+        returningToKeyboard = false
+    }
+
+    private func selectAttachment(_ kind: PickerKind) {
+        closePanel()
+        pickedSend = onSendAttachment
+        pickerKind = kind
+    }
+
+    private func discardFailedAttachment() {
+        if let failedAttachment { try? FileManager.default.removeItem(at: failedAttachment.url) }
+        failedAttachment = nil
+        attachmentError = nil
+    }
+
+    private func handlePicked(_ picked: ChatPickedAttachment?) {
+        pickerKind = nil
+        guard let picked, !isSendingAttachment else { return }
+        let send = pickedSend ?? onSendAttachment
+        isSendingAttachment = true
+        attachmentError = nil
+        Task { @MainActor in
+            defer { isSendingAttachment = false }
+            do {
+                try await send(picked)
+                try? FileManager.default.removeItem(at: picked.url)
+                failedAttachment = nil
+                Haptics.notify(.success)
+            } catch {
+                failedAttachment = picked
+                Haptics.notify(.error)
+                attachmentError = error.localizedDescription
+            }
+        }
+    }
+
+    private func startVoiceRecording() {
+        guard attachmentsEnabled, !recorder.isRecording, !isSendingVoice else { return }
+        Task { @MainActor in
+            switch ChatVoiceRecorder.permission {
+            case .denied:
+                showMicDenied = true
+                return
+            case .undetermined:
+                guard await ChatVoiceRecorder.requestPermission() else {
+                    showMicDenied = true
+                    return
+                }
+            case .granted:
+                break
+            }
+            guard !recorder.isRecording else { return }
+            ChatVoicePlayer.shared.stop()
+            closePanel()
+            voiceSend = onSendVoice
+            do {
+                try recorder.start()
+                Haptics.impact(.light)
+            } catch {
+                voiceSend = nil
+                Haptics.notify(.error)
+                voiceNotice = ChatVoiceError.recordingFailed.localizedDescription
+            }
+        }
+    }
+
+    private func cancelVoiceRecording() {
+        recorder.cancel()
+        voiceSend = nil
+        Haptics.selection()
+    }
+
+    private func finishVoiceRecording() {
+        guard recorder.isRecording else { return }
+        guard let clip = recorder.finish() else {
+            voiceSend = nil
+            voiceNotice = "That was too short to send. Tap Voice and talk a little longer."
+            return
+        }
+        Haptics.impact(.light)
+        sendVoice(ChatPickedAttachment(url: clip.url,
+                                       mimeType: ChatVoiceMessage.mimeType,
+                                       filename: ChatVoiceMessage.uploadFilename,
+                                       durationMs: clip.durationMs))
+    }
+
+    private func sendVoice(_ recording: ChatPickedAttachment) {
+        guard let send = voiceSend ?? Optional(onSendVoice), !isSendingVoice else { return }
+        voiceSend = send
+        isSendingVoice = true
+        voiceError = nil
+        Task { @MainActor in
+            defer { isSendingVoice = false }
+            do {
+                try await send(recording)
+                try? FileManager.default.removeItem(at: recording.url)
+                failedVoice = nil
+                voiceSend = nil
+                Haptics.notify(.success)
+            } catch {
+                failedVoice = recording
+                Haptics.notify(.error)
+                voiceError = error.localizedDescription
+            }
+        }
+    }
+
+    private func discardFailedVoice() {
+        if let failedVoice { try? FileManager.default.removeItem(at: failedVoice.url) }
+        failedVoice = nil
+        voiceError = nil
+        voiceSend = nil
+    }
+}
+
+// MARK: - Optimistic message row
+
+private struct OptimisticChatRow: View {
+    let item: OptimisticChatItem
+    let onRetry: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Space.sm) {
+            Spacer(minLength: 36)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let reply = item.replyTo {
+                    QuotedReplyBubbleHeader(reply: reply, isMine: true)
+                }
+
+                if let sticker = item.sticker, let asset = sticker.assetName, UIImage(named: asset) != nil {
+                    Image(asset)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 112, height: 112)
+                        .accessibilityLabel(sticker.accessibilityLabel)
+                }
+
+                if !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(item.text)
+                        .font(.body)
+                        .foregroundStyle(Palette.sdOnViolet)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(Palette.sdViolet, in: UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22))
+                } else if let card = item.card {
+                    Text(card.title ?? "Shared item")
+                        .font(Typography.body.weight(.semibold))
+                        .foregroundStyle(Palette.sdInk)
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .background(Palette.sdWash, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                HStack(spacing: Space.sm) {
+                    if item.status == .failed {
+                        Text(item.error ?? "Not sent")
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.frDanger)
+                        Button("Retry", action: onRetry)
+                            .font(Typography.caption.weight(.bold))
+                            .foregroundStyle(Palette.sdAction)
+                            .frame(minWidth: 44, minHeight: 32)
+                            .accessibilityIdentifier("chat.optimistic.retry.\(item.clientMessageId)")
+                        Button("Remove", action: onDismiss)
+                            .font(Typography.caption)
+                            .foregroundStyle(Palette.sdMuted)
+                            .frame(minHeight: 32)
+                    } else {
+                        Text("Sending…")
+                            .font(Typography.mono(10.5))
+                            .foregroundStyle(Palette.sdMuted)
+                            .accessibilityIdentifier("chat.optimistic.sending.\(item.clientMessageId)")
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+        }
+    }
+}
+
+private struct QuotedReplyBubbleHeader: View {
+    let reply: ChatReplyReference
+    let isMine: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let sender = reply.senderName, !sender.isEmpty {
+                Text(sender)
+                    .font(Typography.caption.weight(.bold))
+                    .foregroundStyle(isMine ? Palette.sdOnViolet.opacity(0.9) : Palette.sdAction)
+            }
+            if let snippet = reply.snippet, !snippet.isEmpty {
+                Text(snippet)
+                    .font(Typography.caption)
+                    .foregroundStyle(isMine ? Palette.sdOnViolet.opacity(0.8) : Palette.sdMuted)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(isMine ? Color.white.opacity(0.16) : Palette.sdWash, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+// MARK: - Share Homework & Share Plan sheets
+
+private struct ShareHomeworkChatSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (HomeworkItem) -> Void
+
+    private var items: [HomeworkItem] {
+        let scoped = store.homework.filter { store.isParent || $0.kidId == store.me?.kidId }
+        return StudyStartPriority.sorted(from: scoped) + scoped.filter(\.isDone)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if items.isEmpty {
+                    Text("No homework assignments available to share.")
+                        .foregroundStyle(Palette.sdMuted)
+                } else {
+                    ForEach(items) { item in
+                        Button {
+                            Haptics.selection()
+                            onSelect(item)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .font(Typography.body.weight(.semibold))
+                                    .foregroundStyle(Palette.sdInk)
+                                let kidName = store.isParent ? item.kidId.flatMap { id in store.kids.first(where: { $0.id == id })?.name } : nil
+                                let meta = [kidName, item.subject, StudyStartPriority.shortDueLabel(for: item)]
+                                    .compactMap { $0 }
+                                    .joined(separator: " · ")
+                                Text(meta)
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Palette.sdMuted)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Share homework")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+private struct SharePlanChatSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (AgendaItem) -> Void
+
+    private var items: [AgendaItem] {
+        Agenda.upcomingSections(
+            events: store.visibleEvents,
+            familyEvents: store.visibleFamilyEvents,
+            homework: [],
+            days: 7
+        )
+        .flatMap(\.items)
+        .filter { $0.kind != .homework }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if items.isEmpty {
+                    Text("No upcoming plans this week to share.")
+                        .foregroundStyle(Palette.sdMuted)
+                } else {
+                    ForEach(items) { item in
+                        Button {
+                            Haptics.selection()
+                            onSelect(item)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                    .font(Typography.body.weight(.semibold))
+                                    .foregroundStyle(Palette.sdInk)
+                                let when = item.time.map { "\(Agenda.dayLabel(item.dayKey)) · \($0)" } ?? Agenda.dayLabel(item.dayKey)
+                                Text(when)
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Palette.sdMuted)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Share a plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Pickers for SchoolDayChatComposer
+
+private struct ComposerCameraPicker: UIViewControllerRepresentable {
+    let completion: (ChatPickedAttachment?) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let completion: (ChatPickedAttachment?) -> Void
+        init(completion: @escaping (ChatPickedAttachment?) -> Void) { self.completion = completion }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { completion(nil) }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            guard let photo = info[.originalImage] as? UIImage,
+                  let data = photo.jpegData(compressionQuality: 0.9) else { completion(nil); return }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("fam-camera-\(UUID().uuidString).jpg")
+            do {
+                try data.write(to: url, options: .atomic)
+                completion(ChatPickedAttachment(url: url, mimeType: "image/jpeg"))
+            } catch { completion(nil) }
+        }
+    }
+}
+
+private struct ComposerPhotoVideoPicker: UIViewControllerRepresentable {
+    let completion: (ChatPickedAttachment?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration(photoLibrary: .shared())
+        config.selectionLimit = 1
+        config.filter = .any(of: [.images, .videos])
+        let controller = PHPickerViewController(configuration: config)
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let completion: (ChatPickedAttachment?) -> Void
+        init(completion: @escaping (ChatPickedAttachment?) -> Void) { self.completion = completion }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            guard let provider = results.first?.itemProvider else {
+                picker.dismiss(animated: true) { self.completion(nil) }
+                return
+            }
+            let identifier = provider.registeredTypeIdentifiers.first(where: {
+                guard let type = UTType($0) else { return false }
+                return type.conforms(to: .image) || type.conforms(to: .movie)
+            }) ?? provider.registeredTypeIdentifiers.first
+            guard let identifier else {
+                picker.dismiss(animated: true) { self.completion(nil) }
+                return
+            }
+            provider.loadFileRepresentation(forTypeIdentifier: identifier) { sourceURL, error in
+                let picked = sourceURL.flatMap { Self.copyToTemporary($0, provider: provider, identifier: identifier) }
+                DispatchQueue.main.async {
+                    picker.dismiss(animated: true) { self.completion(error == nil ? picked : nil) }
+                }
+            }
+        }
+
+        private static func copyToTemporary(_ source: URL, provider: NSItemProvider, identifier: String) -> ChatPickedAttachment? {
+            let type = UTType(identifier)
+            let ext = source.pathExtension.isEmpty ? (type?.preferredFilenameExtension ?? "bin") : source.pathExtension
+            let stem = (provider.suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? provider.suggestedName! : "attachment")
+                .replacingOccurrences(of: "/", with: "-")
+                .replacingOccurrences(of: "\\", with: "-")
+            let filename = stem.lowercased().hasSuffix(".\(ext.lowercased())") ? stem : "\(stem).\(ext)"
+            let destination = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(filename)")
+            do {
+                try FileManager.default.copyItem(at: source, to: destination)
+                return ChatPickedAttachment(url: destination, mimeType: type?.preferredMIMEType ?? "application/octet-stream")
+            } catch {
+                return nil
+            }
+        }
+    }
+}
+
+private struct ComposerDocumentPicker: UIViewControllerRepresentable {
+    let completion: (ChatPickedAttachment?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion: completion) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        controller.allowsMultipleSelection = false
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let completion: (ChatPickedAttachment?) -> Void
+        init(completion: @escaping (ChatPickedAttachment?) -> Void) { self.completion = completion }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            completion(nil)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let source = urls.first else { completion(nil); return }
+            let name = source.lastPathComponent.isEmpty ? "attachment" : source.lastPathComponent
+            let destination = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name)")
+            let accessed = source.startAccessingSecurityScopedResource()
+            defer { if accessed { source.stopAccessingSecurityScopedResource() } }
+            do {
+                try FileManager.default.copyItem(at: source, to: destination)
+                let type = UTType(filenameExtension: source.pathExtension)
+                completion(ChatPickedAttachment(url: destination, mimeType: type?.preferredMIMEType ?? "application/octet-stream"))
+            } catch {
+                completion(nil)
+            }
+        }
+    }
+}
+
 // MARK: - Chat tab entry point + compact room switcher
 
-/// Chat opens into Family, with each available room directly reachable in
-/// the header. Room badges explain where the combined Chat tab count comes from.
 struct ChatTabHost: View {
     @Environment(AppStore.self) private var store
     @State private var selectedRoomId = familyRoomId
@@ -560,8 +1522,6 @@ struct ChatTabHost: View {
                 ChatRoomSwitcher(rooms: store.chatRooms, selection: $selectedRoomId)
             }
         }
-        // Keep the tab's identifier and unread badge on its container; letting
-        // them propagate overwrites every composer control's identifier/value.
         .accessibilityElement(children: .contain)
         .onAppear {
             selectDefaultRoomIfNeeded()
@@ -591,15 +1551,11 @@ struct ChatTabHost: View {
                 selectedRoomId = roomId
                 store.pendingChatRoomId = nil
             } else if refreshed {
-                // A successful authoritative room list means the invitation is
-                // unavailable; do not replay this stale push on a later launch.
                 store.pendingChatRoomId = nil
             }
         }
     }
 
-    /// Family is the default whenever it exists. A trip-only guest falls back
-    /// to their first available room, and a removed room returns safely home.
     private func selectDefaultRoomIfNeeded() {
         guard !store.chatRooms.contains(where: { $0.roomId == selectedRoomId }) else { return }
         selectedRoomId = store.chatRooms.first(where: { $0.roomId == familyRoomId })?.roomId
@@ -636,9 +1592,17 @@ struct ChatRoomSwitcher: View {
         }
     }
 
+    private func effectiveUnread(for room: ChatRoom) -> Int {
+        let localUnread = store.unreadCount(for: room.roomId)
+        if store.messagesByRoom[room.roomId] != nil || store.activeRoomId == room.roomId {
+            return localUnread
+        }
+        return max(localUnread, room.unreadCount ?? 0)
+    }
+
     private func roomButton(_ room: ChatRoom) -> some View {
         let selected = room.roomId == selection
-        let unread = store.unreadCount(for: room.roomId)
+        let unread = effectiveUnread(for: room)
         let title = room.roomId == familyRoomId ? "Family" : room.title
         return Button {
             Haptics.selection()
@@ -651,17 +1615,17 @@ struct ChatRoomSwitcher: View {
                     Text(unread, format: .number)
                         .monospacedDigit()
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .foregroundStyle(Palette.onAccent)
-                        .background(Palette.accent, in: Capsule())
+                        .foregroundStyle(Palette.sdOnViolet)
+                        .background(Palette.sdViolet, in: Capsule())
                 }
             }
             .font(Typography.label.weight(.semibold))
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .frame(minHeight: 44)
-            .foregroundStyle(selected ? Palette.frYouInk : Palette.frInk2)
-            .background(selected ? Palette.frYouSoft : Palette.frCard, in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Palette.frYou : Palette.frRule, lineWidth: selected ? 1.5 : 1))
+            .foregroundStyle(selected ? Palette.sdAction : Palette.sdMuted)
+            .background(selected ? Palette.sdWash : Palette.sdCard, in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? Palette.sdViolet : Palette.sdRule, lineWidth: selected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -1221,8 +2185,6 @@ private struct TripItineraryReviewSheet: View {
             knownKeys.insert(item.key)
         }
 
-        // A defensive fallback keeps every duplicate explainable if a server
-        // response ever lists one that is absent from `items`.
         var sourceOrder = entries.count
         for duplicate in preview.duplicates where !knownKeys.contains(duplicate.key) {
             let item = TripItineraryImportItem(key: duplicate.key,
@@ -1524,8 +2486,6 @@ private struct TripItineraryReviewSheet: View {
         }
     }
 
-    /// Normalizes common server/parser time forms to a sortable HH:MM key.
-    /// Empty or malformed values intentionally sort after timed activities.
     private static func normalizedTime(_ value: String) -> String? {
         let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty,
@@ -1592,16 +2552,13 @@ private struct TripItineraryReviewSheet: View {
     }
 }
 
-/// Best-effort time-of-day parser for message text, e.g. "pick up kids at 5pm"
-/// → "17:00". Returns nil when no recognizable time is found.
+/// Best-effort time-of-day parser for message text, e.g. "pick up kids at 5pm" → "17:00".
 func parseTime(from text: String) -> String? {
     let pattern = #"(?i)\b(1[0-2]|0?[1-9])(?::([0-5][0-9]))?\s*(am|pm)?\b"#
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
     let ns = text as NSString
     let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
     for match in matches {
-        // Require either an explicit am/pm or a "HH:mm"-style hour:minute to
-        // avoid matching stray numbers with no time context.
         let hasMinute = match.range(at: 2).location != NSNotFound
         let hasMeridiem = match.range(at: 3).location != NSNotFound
         guard hasMinute || hasMeridiem else { continue }
@@ -1619,7 +2576,6 @@ func parseTime(from text: String) -> String? {
         guard hour >= 0, hour <= 23, minute >= 0, minute <= 59 else { continue }
         return String(format: "%02d:%02d", hour, minute)
     }
-    // Fall back to a strict 24h "HH:mm" match, e.g. "17:00".
     let hm = #"\b([01][0-9]|2[0-3]):([0-5][0-9])\b"#
     if let regex24 = try? NSRegularExpression(pattern: hm),
        let match = regex24.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
@@ -1630,9 +2586,6 @@ func parseTime(from text: String) -> String? {
     return nil
 }
 
-/// Chat-specific source-aware shopping confirmation. Text/category/assignee
-/// stay editable here; the server derives the family and sender from the
-/// authenticated request and validates the immutable message source.
 private struct ChatAddShoppingSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -1743,11 +2696,6 @@ private struct ShoppingAssigneeOption: Identifiable {
     let name: String
 }
 
-/// Chat-specific source-aware event confirmation. The regular AddEventSheet
-/// remains the canonical full calendar editor; this smaller sheet keeps the
-/// chat conversion explicit, editable, family-scoped, and able to submit the
-/// source reference directly through APIClient without broadening AppStore's
-/// manual-event surface.
 private struct ChatAddEventSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -1893,8 +2841,6 @@ private struct ChatAddEventSheet: View {
 
 // MARK: - Moderation rules (App Store guideline 1.2)
 
-/// Pure rules for the Report / Delete message actions. Cuety threads have no
-/// flag/delete routes, and helper (agent) messages are not user-generated.
 enum ChatModeration {
     static func canReport(_ m: ChatMessage, isMine: Bool, roomId: String) -> Bool {
         roomId != "hermes" && !isMine && !m.deleted && m.senderType != "agent"
@@ -1904,16 +2850,19 @@ enum ChatModeration {
     }
 }
 
-// MARK: - One message row (fun bubbles + avatar, or a system card)
+// MARK: - One message row (bubbles + reply + stickers + swipe-to-reply + actions)
 
 struct ChatMessageRow: View, Equatable {
     @Environment(AppStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let message: ChatMessage
     let isMine: Bool
     let senderName: String
     var onTapCard: (ChatCard) -> Void
     var roomId: String = familyRoomId
+    var canReply: Bool = true
+    var onReply: (ChatMessage) -> Void = { _ in }
     var canAddToCalendar: Bool = true
     var onAddToCalendar: (ChatMessage) -> Void = { _ in }
     var canAddToShopping: Bool = false
@@ -1924,26 +2873,24 @@ struct ChatMessageRow: View, Equatable {
     var canImportTripItinerary: Bool = false
     var onImportTripItinerary: (ChatMessage) -> Void = { _ in }
     var companionProfile: KidCompanionProfile? = nil
-    /// hermes-nudge action ids currently in flight (docs/HERMES-THREADS-CONTRACT.md
-    /// §3) — disables that button until the server replies. Keyed by action id,
-    /// not message id, since a card can carry more than one action.
+
     @State private var pendingNudgeActionIds: Set<String> = []
     @State private var showReportDialog = false
     @State private var showDeleteDialog = false
     @State private var showReportedThanks = false
     @State private var showMessageActions = false
-    /// Where the bubble sits on screen, read when the menu opens so the menu
-    /// appears right at the pressed message. A plain box, not state, so
-    /// scrolling doesn't re-render every row.
     @State private var bubbleFrame = ChatBubbleFrame()
     @State private var menuAnchor: CGRect = .zero
     @State private var shareItem: ChatShareText?
+    @State private var swipeOffset: CGFloat = 0
+    @State private var swipeHapticFired = false
 
     static func == (lhs: ChatMessageRow, rhs: ChatMessageRow) -> Bool {
         lhs.message == rhs.message
             && lhs.isMine == rhs.isMine
             && lhs.senderName == rhs.senderName
             && lhs.roomId == rhs.roomId
+            && lhs.canReply == rhs.canReply
             && lhs.canAddToCalendar == rhs.canAddToCalendar
             && lhs.canAddToShopping == rhs.canAddToShopping
             && lhs.canImportMealPlan == rhs.canImportMealPlan
@@ -1957,22 +2904,64 @@ struct ChatMessageRow: View, Equatable {
     private var senderColor: Color {
         companionProfile?.color.tint ?? senderKid?.profileColor ?? famChatSenderColor(id: message.senderId, name: senderName, isMine: isMine)
     }
-    private var senderTextColor: Color { senderKid == nil && companionProfile == nil ? senderColor : Palette.text }
+    private var senderTextColor: Color { senderKid == nil && companionProfile == nil ? senderColor : Palette.sdInk }
 
     var body: some View {
-        if message.isBuzz {
-            // Buzz remains a normal text bubble even if a malformed or legacy
-            // payload happens to carry another presentation field.
-            bubbleRow
-        } else if message.deleted || message.card?.type == "news" || message.card?.type == "meal-plan-draft" || message.card?.type == "trip-itinerary-draft" {
-            bubbleRow
-        } else if message.card?.type == "hermes-nudge" {
-            hermesNudgeRow
-        } else if message.card != nil {
-            SystemCardRow(message: message, senderName: senderName, onTapCard: onTapCard)
-        } else {
-            bubbleRow
+        Group {
+            if message.isBuzz {
+                bubbleRow
+            } else if message.deleted || message.card?.type == "news" || message.card?.type == "meal-plan-draft" || message.card?.type == "trip-itinerary-draft" {
+                bubbleRow
+            } else if message.card?.type == "hermes-nudge" {
+                hermesNudgeRow
+            } else if message.card != nil {
+                SystemCardRow(message: message, senderName: senderName, onTapCard: onTapCard)
+            } else {
+                bubbleRow
+            }
         }
+        .offset(x: swipeOffset)
+        .overlay(alignment: .leading) {
+            if swipeOffset > 12 {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.sdAction)
+                    .opacity(min(1, Double(swipeOffset) / 55.0))
+                    .padding(.leading, 4)
+                    .accessibilityHidden(true)
+            }
+        }
+        .gesture(replySwipeGesture)
+    }
+
+    private var replySwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 16, coordinateSpace: .local)
+            .onChanged { value in
+                guard canReply, !message.deleted else { return }
+                guard ChatSwipeReplyRule.isPredominantlyHorizontal(value.translation) else {
+                    if swipeOffset != 0 { swipeOffset = 0 }
+                    return
+                }
+                swipeOffset = min(72, value.translation.width * 0.65)
+                if ChatSwipeReplyRule.shouldTrigger(value.translation), !swipeHapticFired {
+                    swipeHapticFired = true
+                    Haptics.selection()
+                }
+            }
+            .onEnded { value in
+                let shouldReply = canReply && !message.deleted && ChatSwipeReplyRule.shouldTrigger(value.translation)
+                swipeHapticFired = false
+                if reduceMotion {
+                    swipeOffset = 0
+                } else {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                        swipeOffset = 0
+                    }
+                }
+                if shouldReply {
+                    onReply(message)
+                }
+            }
     }
 
     private var bubbleRow: some View {
@@ -1983,9 +2972,6 @@ struct ChatMessageRow: View, Equatable {
                 if !isMine {
                     HStack(spacing: 4) {
                         Text(senderName).font(Typography.caption.weight(.bold)).foregroundStyle(senderTextColor)
-                        // HELPER tag for any Cuety message, in every room it
-                        // appears (docs/HERMES-THREADS-CONTRACT.md §2), not just
-                        // the private Cuety thread.
                         if message.senderType == "agent" { HelperTag() }
                     }
                     .padding(.horizontal, 6)
@@ -1993,11 +2979,17 @@ struct ChatMessageRow: View, Equatable {
                 }
                 bubble
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bubbleFrame.rect = $0 }
+                    .onTapGesture {
+                        if hasMessageActions { presentMessageActions(haptic: false) }
+                    }
                     .onLongPressGesture(minimumDuration: 0.35) {
-                        if hasMessageActions { presentMessageActions() }
+                        if hasMessageActions { presentMessageActions(haptic: true) }
                     }
                     .accessibilityAction(named: "Message options") {
-                        if hasMessageActions { presentMessageActions() }
+                        if hasMessageActions { presentMessageActions(haptic: false) }
+                    }
+                    .accessibilityAction(named: "Reply") {
+                        if canReply, !message.deleted { onReply(message) }
                     }
                 if canReact, let reactions = message.reactions, !reactions.isEmpty {
                     reactionChips(reactions)
@@ -2007,7 +2999,7 @@ struct ChatMessageRow: View, Equatable {
                 } else if canImportTripItinerary {
                     tripItineraryAction
                 }
-                Text(ChatTime.short(message.createdAt)).font(Typography.mono(10.5)).foregroundStyle(Palette.textSecond).padding(.horizontal, 6)
+                Text(ChatTime.short(message.createdAt)).font(Typography.mono(10.5)).foregroundStyle(Palette.sdMuted).padding(.horizontal, 6)
             }
             if !isMine { Spacer(minLength: typeSize.isAccessibilitySize ? 8 : 36) }
         }
@@ -2056,7 +3048,7 @@ struct ChatMessageRow: View, Equatable {
         }
     }
 
-    // MARK: Long-press message menu (ChatMessageActions.swift)
+    // MARK: Message actions
 
     private var hasMessageActions: Bool {
         !message.deleted && (canReact || !menuActions.isEmpty)
@@ -2067,18 +3059,14 @@ struct ChatMessageRow: View, Equatable {
         return Set((message.reactions ?? []).filter { $0.userIds.contains(me) }.map(\.key))
     }
 
-    /// The overlay opens and closes without the cover's slide, so it reads as
-    /// a popover over the chat rather than a new screen.
-    private func presentMessageActions() {
-        Haptics.impact(.medium)
+    private func presentMessageActions(haptic: Bool) {
+        if haptic { Haptics.impact(.medium) }
         menuAnchor = bubbleFrame.rect
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) { showMessageActions = true }
     }
 
-    /// Dialogs and the share sheet must wait for the cover to go away before
-    /// they can present from this row.
     private func dismissMessageActions(then work: (() -> Void)? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -2088,8 +3076,6 @@ struct ChatMessageRow: View, Equatable {
         }
     }
 
-    /// A read-only copy of the message shown between the reaction bar and the
-    /// actions. Media shows its one-line summary.
     private var actionPreview: some View {
         Text(message.previewText)
             .font(.body)
@@ -2101,8 +3087,6 @@ struct ChatMessageRow: View, Equatable {
             .overlay(bubbleShape.strokeBorder(senderColor.opacity(0.25), lineWidth: 1))
     }
 
-    /// The same actions the per-bubble context menus used to offer, minus the
-    /// reactions (now the big bar), plus Copy.
     private var menuActions: [ChatMessageMenuAction] {
         guard !message.deleted else { return [] }
         var items: [ChatMessageMenuAction] = []
@@ -2111,6 +3095,30 @@ struct ChatMessageRow: View, Equatable {
         let isGif = message.media?.type == "gif"
         let isPlainText = !message.isBuzz && message.media == nil && !isNews
         let text = message.text
+
+        if canReply {
+            items.append(ChatMessageMenuAction(id: "reply", title: "Reply", systemImage: "arrowshape.turn.up.left") {
+                onReply(message)
+            })
+        }
+
+        let canConvert = hasText && ((isPlainText && message.card == nil) || isGif)
+        if canAddToCalendar && canConvert {
+            items.append(ChatMessageMenuAction(id: "calendar", title: "Add to calendar", systemImage: "calendar.badge.plus") {
+                onAddToCalendar(message)
+            })
+        }
+
+        if ChatModeration.canReport(message, isMine: isMine, roomId: roomId) {
+            if message.flagged {
+                items.append(ChatMessageMenuAction(id: "reported", title: "Reported", systemImage: "flag.fill", isDisabled: true) {})
+            } else {
+                items.append(ChatMessageMenuAction(id: "report", title: "Flag", systemImage: "flag") {
+                    showReportDialog = true
+                })
+            }
+        }
+
         if hasText {
             items.append(ChatMessageMenuAction(id: "copy", title: "Copy", systemImage: "doc.on.doc") {
                 UIPasteboard.general.string = text
@@ -2131,30 +3139,15 @@ struct ChatMessageRow: View, Equatable {
                 onImportTripItinerary(message)
             })
         }
-        let canConvert = hasText && ((isPlainText && message.card == nil) || isGif)
         if canAddToShopping && canConvert {
             items.append(ChatMessageMenuAction(id: "shopping", title: "Add to Shopping", systemImage: "cart.badge.plus") {
                 onAddToShopping(message)
-            })
-        }
-        if canAddToCalendar && canConvert {
-            items.append(ChatMessageMenuAction(id: "calendar", title: "Add to Calendar", systemImage: "calendar.badge.plus") {
-                onAddToCalendar(message)
             })
         }
         if isPlainText {
             items.append(ChatMessageMenuAction(id: "pin", title: "Pin to Notes", systemImage: "pin") {
                 onPinToNotes(message)
             })
-        }
-        if ChatModeration.canReport(message, isMine: isMine, roomId: roomId) {
-            if message.flagged {
-                items.append(ChatMessageMenuAction(id: "reported", title: "Reported", systemImage: "flag.fill", isDisabled: true) {})
-            } else {
-                items.append(ChatMessageMenuAction(id: "report", title: "Report", systemImage: "flag") {
-                    showReportDialog = true
-                })
-            }
         }
         if ChatModeration.canDelete(message, isParent: store.isParent, roomId: roomId) {
             items.append(ChatMessageMenuAction(id: "delete", title: "Delete", systemImage: "trash", isDestructive: true) {
@@ -2164,8 +3157,6 @@ struct ChatMessageRow: View, Equatable {
         return items
     }
 
-    /// Reactions live on people's messages in Family and trip rooms, never on
-    /// Cuety or deleted messages.
     private var canReact: Bool {
         roomId != "hermes" && message.senderType != "agent" && !message.deleted
     }
@@ -2190,19 +3181,19 @@ struct ChatMessageRow: View, Equatable {
                     }
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .frame(minHeight: 28)
-                    .foregroundStyle(mine ? Palette.accent : Palette.textSecond)
-                    .background(mine ? Palette.accentSoft : Palette.panel, in: Capsule())
-                    .overlay(Capsule().strokeBorder(mine ? Palette.accent.opacity(0.5) : Palette.textSecond.opacity(0.2), lineWidth: 1))
+                    .foregroundStyle(mine ? Palette.sdAction : Palette.sdMuted)
+                    .background(mine ? Palette.sdWash : Palette.sdCard, in: Capsule())
+                    .overlay(Capsule().strokeBorder(mine ? Palette.sdViolet.opacity(0.5) : Palette.sdRule, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
-                .transition(.scale(scale: 0.3).combined(with: .opacity))
+                .transition(reduceMotion ? .identity : .scale(scale: 0.3).combined(with: .opacity))
                 .accessibilityLabel("\(emoji) \(reaction.userIds.count): \((reaction.names ?? []).joined(separator: ", "))")
                 .accessibilityAddTraits(mine ? .isSelected : [])
                 .accessibilityHint(mine ? "Removes your reaction" : "Adds your reaction")
             }
         }
         .padding(.horizontal, 4)
-        .animation(.spring(response: 0.3, dampingFraction: 0.5), value: reactions)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.5), value: reactions)
     }
 
     @ViewBuilder private var avatar: some View {
@@ -2213,7 +3204,7 @@ struct ChatMessageRow: View, Equatable {
         } else {
             Group {
                 if message.senderType == "agent" {
-                    Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(Palette.accent)
+                    Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(Palette.sdViolet)
                 } else {
                     Text(famAvatar(senderType: message.senderType, id: message.senderId)).font(.system(size: 24))
                 }
@@ -2229,7 +3220,7 @@ struct ChatMessageRow: View, Equatable {
         UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: isMine ? 22 : 6,
                                bottomTrailingRadius: isMine ? 6 : 22, topTrailingRadius: 22)
     }
-    private var bubbleFill: Color { isMine ? senderColor.opacity(0.12) : Palette.panel }
+    private var bubbleFill: Color { isMine ? senderColor.opacity(0.12) : Palette.sdCard }
 
     private var mealPlanAction: some View {
         Button {
@@ -2242,13 +3233,13 @@ struct ChatMessageRow: View, Equatable {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.sdAction)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, Space.md)
-            .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            .background(Palette.sdWash, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Palette.accent.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(Palette.sdViolet.opacity(0.35), lineWidth: 1)
             )
         }
         .buttonStyle(PressableStyle())
@@ -2267,13 +3258,13 @@ struct ChatMessageRow: View, Equatable {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(Palette.sdAction)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, Space.md)
-            .background(Palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+            .background(Palette.sdWash, in: RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Palette.accent.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(Palette.sdViolet.opacity(0.35), lineWidth: 1)
             )
         }
         .buttonStyle(PressableStyle())
@@ -2281,7 +3272,7 @@ struct ChatMessageRow: View, Equatable {
         .accessibilityHint("Opens a preview before adding new activities to this Trip")
     }
 
-    // MARK: Cuety nudge (docs/HERMES-THREADS-CONTRACT.md §3)
+    // MARK: Cuety nudge
 
     @ViewBuilder
     private var hermesNudgeRow: some View {
@@ -2296,7 +3287,7 @@ struct ChatMessageRow: View, Equatable {
                     .padding(.horizontal, 6)
                     .accessibilityElement(children: .combine)
                     nudgeBubble(card)
-                    Text(ChatTime.short(message.createdAt)).font(Typography.mono(10.5)).foregroundStyle(Palette.textSecond).padding(.horizontal, 6)
+                    Text(ChatTime.short(message.createdAt)).font(Typography.mono(10.5)).foregroundStyle(Palette.sdMuted).padding(.horizontal, 6)
                 }
                 Spacer(minLength: typeSize.isAccessibilitySize ? 8 : 36)
             }
@@ -2310,24 +3301,20 @@ struct ChatMessageRow: View, Equatable {
                 if !message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(ChatLinkText.attributed(message.text))
                         .font(.body)
-                        .foregroundStyle(Palette.text)
+                        .foregroundStyle(Palette.sdInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let title = card.title, !title.isEmpty {
-                    Text(title).font(Theme.display(18, weight: .bold, relativeTo: .headline)).foregroundStyle(Palette.text)
+                    Text(title).font(Theme.display(18, weight: .bold, relativeTo: .headline)).foregroundStyle(Palette.sdInk)
                 }
-                // Up to 7 one-line rows with tail truncation (contract §3 step 3 —
-                // a dinner week-draft card lists all seven nights).
                 ForEach(Array((card.lines ?? []).prefix(7).enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(Typography.body)
-                        .foregroundStyle(Palette.textSecond)
+                        .foregroundStyle(Palette.sdMuted)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
             }
-            // Text/title/lines read as one VoiceOver stop; buttons below stay
-            // individually accessible (their own labels, disabled state, etc).
             .accessibilityElement(children: .combine)
 
             if card.state?.status == "open", let actions = card.actions, !actions.isEmpty {
@@ -2335,19 +3322,17 @@ struct ChatMessageRow: View, Equatable {
             } else if let label = card.state?.label, !label.isEmpty {
                 Text(label)
                     .font(Typography.caption.weight(.semibold))
-                    .foregroundStyle(Palette.textSecond)
+                    .foregroundStyle(Palette.sdMuted)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Palette.panel2, in: Capsule())
+                    .background(Palette.sdCard2, in: Capsule())
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(bubbleShape.fill(AnyShapeStyle(Palette.panel)))
-        .overlay(bubbleShape.strokeBorder(Palette.border, lineWidth: 1))
+        .background(bubbleShape.fill(AnyShapeStyle(Palette.sdCard)))
+        .overlay(bubbleShape.strokeBorder(Palette.sdRule, lineWidth: 1))
         .cardShadow()
     }
 
-    /// Tries the buttons side by side first; wraps to one per line when they
-    /// don't fit (many actions, or large Dynamic Type) — no fixed heights.
     private func nudgeActionsRow(_ actions: [HermesNudgeAction]) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.sm) { ForEach(actions) { nudgeActionButton($0) } }
@@ -2360,8 +3345,6 @@ struct ChatMessageRow: View, Equatable {
         let isDone = action.done == true
         let isPending = pendingNudgeActionIds.contains(action.id)
         let isPrimary = action.style == "primary"
-        // An approval's reject (docs/HERMES-THREADS-CONTRACT.md §7) reads as
-        // destructive: danger ink and outline instead of violet.
         let isReject = action.id == "reject" && !isPrimary
         let doneText = (action.doneLabel?.isEmpty == false) ? action.doneLabel! : action.label + " ✓"
         Button {
@@ -2369,7 +3352,7 @@ struct ChatMessageRow: View, Equatable {
         } label: {
             HStack(spacing: 6) {
                 if isPending {
-                    ProgressView().tint(isPrimary ? Palette.onAccent : Palette.accent).controlSize(.small)
+                    ProgressView().tint(isPrimary ? Palette.sdOnViolet : Palette.sdViolet).controlSize(.small)
                 }
                 Text(isDone ? doneText : action.label)
                     .font(Typography.body.weight(.semibold))
@@ -2377,12 +3360,12 @@ struct ChatMessageRow: View, Equatable {
             }
             .frame(minHeight: 44)
             .padding(.horizontal, Space.lg)
-            .foregroundStyle(isDone ? Palette.textSecond : (isPrimary ? Palette.onAccent : (isReject ? Palette.frDanger : Palette.accent)))
+            .foregroundStyle(isDone ? Palette.sdMuted : (isPrimary ? Palette.sdOnViolet : (isReject ? Palette.frDanger : Palette.sdAction)))
             .background {
-                Capsule().fill(isDone ? AnyShapeStyle(Palette.panel2) : (isPrimary ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color.clear)))
+                Capsule().fill(isDone ? AnyShapeStyle(Palette.sdCard2) : (isPrimary ? AnyShapeStyle(Palette.sdViolet) : AnyShapeStyle(Color.clear)))
             }
             .overlay {
-                Capsule().strokeBorder(isDone ? Palette.border : (isPrimary ? Color.clear : (isReject ? Palette.frDanger : Palette.accent)), lineWidth: isPrimary ? 0 : 1.5)
+                Capsule().strokeBorder(isDone ? Palette.sdRule : (isPrimary ? Color.clear : (isReject ? Palette.frDanger : Palette.sdViolet)), lineWidth: isPrimary ? 0 : 1.5)
             }
         }
         .buttonStyle(.plain)
@@ -2390,10 +3373,6 @@ struct ChatMessageRow: View, Equatable {
         .accessibilityLabel(isDone ? doneText : action.label)
     }
 
-    /// `open` actions navigate client-side only (no server call); an
-    /// unrecognized `open` value is treated as plain text — the button still
-    /// renders, but tapping it does nothing (contract §3). Everything else
-    /// posts to the thread's `/actions` endpoint via `AppStore`.
     private func performNudgeAction(_ action: HermesNudgeAction) {
         Haptics.selection()
         if let open = action.open {
@@ -2413,10 +3392,10 @@ struct ChatMessageRow: View, Equatable {
     @ViewBuilder private var bubble: some View {
         if message.deleted {
             Text(roomId.hasPrefix("trip:") ? "Message removed" : "Message removed by a parent")
-                .font(Typography.body.italic()).foregroundStyle(Palette.textSecond)
+                .font(Typography.body.italic()).foregroundStyle(Palette.sdMuted)
                 .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(bubbleShape.fill(AnyShapeStyle(Palette.panel)))
-                .overlay(bubbleShape.strokeBorder(Palette.border, lineWidth: 1))
+                .background(bubbleShape.fill(AnyShapeStyle(Palette.sdCard)))
+                .overlay(bubbleShape.strokeBorder(Palette.sdRule, lineWidth: 1))
         } else if let card = message.card, card.type == "news", !message.isBuzz {
             ChatNewsCard(card: card, note: message.text)
         } else if message.isBuzz {
@@ -2449,25 +3428,46 @@ struct ChatMessageRow: View, Equatable {
                   let url = URL(string: media.previewUrl ?? media.url ?? "") {
             AnimatedGIFView(url: url)
                 .frame(maxWidth: 240, maxHeight: 240)
-                .background(Palette.panel)
+                .background(Palette.sdCard)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         } else {
-            // Each sender keeps a readable identity color in both the sender
-            // label and message text; alignment and names remain the secondary
-            // identity cues so color is never the only signal.
-            Text(ChatLinkText.attributed(message.text))
-                .font(.body)
-                .foregroundStyle(senderTextColor)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(bubbleShape.fill(AnyShapeStyle(bubbleFill)))
-                .overlay(bubbleShape.strokeBorder(senderColor.opacity(0.25), lineWidth: 1))
+            VStack(alignment: isMine ? .trailing : .leading, spacing: 6) {
+                if let reply = message.replyTo {
+                    QuotedReplyBubbleHeader(reply: reply, isMine: false)
+                }
+                if let sticker = message.sticker {
+                    if let asset = sticker.assetName, UIImage(named: asset) != nil {
+                        Image(asset)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 112, height: 112)
+                            .accessibilityLabel(sticker.accessibilityLabel)
+                    } else {
+                        Text(sticker.accessibilityLabel)
+                            .font(Typography.body.weight(.semibold))
+                            .foregroundStyle(Palette.sdAction)
+                    }
+                }
+                if !message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || message.sticker == nil {
+                    Text(ChatLinkText.attributed(message.text))
+                        .font(.body)
+                        .foregroundStyle(senderTextColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, message.sticker != nil && message.text.isEmpty ? 8 : 16)
+            .padding(.vertical, message.sticker != nil && message.text.isEmpty ? 8 : 11)
+            .background(bubbleShape.fill(AnyShapeStyle(message.sticker != nil && message.text.isEmpty ? Color.clear : bubbleFill)))
+            .overlay(
+                bubbleShape.strokeBorder(
+                    message.sticker != nil && message.text.isEmpty ? Color.clear : senderColor.opacity(0.25),
+                    lineWidth: 1
+                )
+            )
         }
     }
 }
 
-/// A news item keeps the original article and the family's note together.
-/// Never make arbitrary schemes or URLs containing credentials tappable.
 private struct ChatNewsCard: View {
     let card: ChatCard
     let note: String
@@ -2492,30 +3492,30 @@ private struct ChatNewsCard: View {
                 articleLabel(hasLink: false)
             }
             if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Divider().overlay(Palette.border)
+                Divider().overlay(Palette.sdRule)
                 Text(ChatLinkText.attributed(note))
-                    .font(.body).foregroundStyle(Palette.text)
+                    .font(.body).foregroundStyle(Palette.sdInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
         .frame(maxWidth: 380, alignment: .leading)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.accent.opacity(0.3), lineWidth: 1))
+        .background(Palette.sdCard, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.sdViolet.opacity(0.3), lineWidth: 1))
         .accessibilityIdentifier("chat.news.\(card.id)")
     }
 
     private func articleLabel(hasLink: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(card.source?.isEmpty == false ? card.source! : "In the news", systemImage: "newspaper.fill")
-                .font(.caption.weight(.semibold)).foregroundStyle(Palette.accent)
+                .font(.caption.weight(.semibold)).foregroundStyle(Palette.sdAction)
             Text(card.title ?? "Shared article")
-                .font(.headline).foregroundStyle(Palette.text)
+                .font(.headline).foregroundStyle(Palette.sdInk)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
             if hasLink {
                 Label("Read article", systemImage: "arrow.up.right")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accent)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.sdAction)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2563,7 +3563,6 @@ enum ChatLinkText {
 
 // MARK: - Time formatting
 
-/// Parses the server's ISO-8601 `createdAt` and renders a short local time.
 enum ChatTime {
     private static let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f

@@ -1183,3 +1183,181 @@ extension ModelDecodingTests {
         XCTAssertEqual(epoch.expiresAtDate?.timeIntervalSince1970 ?? 0, 1_790_850_600, accuracy: 1)
     }
 }
+
+// MARK: - School Day contracts
+
+extension ModelDecodingTests {
+    func testDecodesChildScopedFamilyWithoutInviteCodeAndParentWithInviteCode() throws {
+        let childJSON = """
+        {
+          "families": [{
+            "id": "f_kid",
+            "name": "The Smiths",
+            "parentIds": ["u_1"],
+            "parents": [{ "id": "u_1", "name": "Kate" }],
+            "kids": [{ "id": "k_1", "name": "Leo", "grade": "4", "color": "#4B7BF5", "createdAt": "2026-10-01T00:00:00.000Z" }],
+            "createdAt": "2026-10-01T00:00:00.000Z"
+          }]
+        }
+        """
+        let childFamilies = try JSONDecoder().decode(FamiliesResponse.self, from: Data(childJSON.utf8))
+        XCTAssertNil(childFamilies.families.first?.inviteCode)
+        XCTAssertEqual(childFamilies.families.first?.kids.first?.name, "Leo")
+
+        let parentJSON = """
+        {
+          "families": [{
+            "id": "f_kid",
+            "name": "The Smiths",
+            "inviteCode": "JOIN42",
+            "parentIds": ["u_1"],
+            "kids": [],
+            "createdAt": "2026-10-01T00:00:00.000Z"
+          }]
+        }
+        """
+        let parentFamilies = try JSONDecoder().decode(FamiliesResponse.self, from: Data(parentJSON.utf8))
+        XCTAssertEqual(parentFamilies.families.first?.inviteCode, "JOIN42")
+    }
+
+    func testDecodesChatMessageWithAndWithoutReplyStickerAndClientId() throws {
+        let richPayload = """
+        {
+          "message": {
+            "id": "m_sd_1",
+            "familyId": "f_1",
+            "senderType": "parent",
+            "senderId": "u_1",
+            "postedByUserId": "u_1",
+            "senderName": "Kate",
+            "text": "On my way!",
+            "card": { "type": "homework", "id": "hw_other", "private": true, "title": "Private assignment" },
+            "replyTo": { "messageId": "m_0", "senderName": "Leo", "snippet": "Can someone pick me up?" },
+            "sticker": { "id": "dancing-dino" },
+            "clientMessageId": "cid-123",
+            "createdAt": "2026-10-14T08:00:00.000Z",
+            "deleted": false,
+            "deletedBy": null,
+            "flagged": false,
+            "flagReason": null,
+            "flaggedBy": null,
+            "roomId": "family"
+          }
+        }
+        """
+        let decoded = try JSONDecoder().decode(MessageResponse.self, from: Data(richPayload.utf8)).message
+        XCTAssertEqual(decoded.replyTo?.messageId, "m_0")
+        XCTAssertEqual(decoded.replyTo?.senderName, "Leo")
+        XCTAssertEqual(decoded.replyTo?.snippet, "Can someone pick me up?")
+        XCTAssertEqual(decoded.sticker?.id, "dancing-dino")
+        XCTAssertEqual(decoded.sticker?.assetName, "Corner-dancing-dino")
+        XCTAssertEqual(decoded.clientMessageId, "cid-123")
+        XCTAssertEqual(decoded.card?.isPrivate, true)
+        XCTAssertEqual(decoded.card?.title, "Private assignment")
+
+        let roundTripped = try JSONDecoder().decode(ChatMessage.self, from: JSONEncoder().encode(decoded))
+        XCTAssertEqual(roundTripped, decoded)
+
+        let plainPayload = """
+        {
+          "id": "m_sd_2",
+          "familyId": "f_1",
+          "senderType": "kid",
+          "senderId": "k_1",
+          "text": "Hi",
+          "createdAt": "2026-10-14T08:01:00.000Z",
+          "deleted": false,
+          "flagged": false
+        }
+        """
+        let plain = try JSONDecoder().decode(ChatMessage.self, from: Data(plainPayload.utf8))
+        XCTAssertNil(plain.replyTo)
+        XCTAssertNil(plain.sticker)
+        XCTAssertNil(plain.clientMessageId)
+        XCTAssertNil(plain.card)
+    }
+
+    func testDecodesFamilyEventLocationAndOptionalOmission() throws {
+        let withLocation = """
+        {
+          "event": {
+            "id": "ev_loc_1",
+            "title": "Football pickup",
+            "date": "2026-10-14",
+            "time": "16:30",
+            "location": "North gate",
+            "kidId": "k_2"
+          }
+        }
+        """
+        let r1 = try JSONDecoder().decode(FamilyEventResponse.self, from: Data(withLocation.utf8))
+        XCTAssertEqual(r1.event.location, "North gate")
+
+        let withoutLocation = """
+        {
+          "event": {
+            "id": "ev_loc_2",
+            "title": "Reading",
+            "date": "2026-10-14"
+          }
+        }
+        """
+        let r2 = try JSONDecoder().decode(FamilyEventResponse.self, from: Data(withoutLocation.utf8))
+        XCTAssertNil(r2.event.location)
+    }
+
+    func testDecodesSchoolSummaryForParentAndKid() throws {
+        let parentPayload = """
+        {
+          "children": [
+            {
+              "kidId": "k_1",
+              "name": "Mia",
+              "connected": true,
+              "lastSuccessAt": "2026-10-14T07:00:00.000Z",
+              "status": "synced",
+              "calendars": ["Primary Sport"],
+              "counts": { "homework": 3, "timetable": 25 }
+            },
+            {
+              "kidId": "k_2",
+              "name": "Leo",
+              "connected": false,
+              "lastSuccessAt": null,
+              "status": "disconnected",
+              "calendars": [],
+              "counts": { "homework": 0, "timetable": 0 }
+            }
+          ],
+          "calendars": ["Primary Sport"]
+        }
+        """
+        let parentSummary = try JSONDecoder().decode(SchoolSummaryResponse.self, from: Data(parentPayload.utf8))
+        XCTAssertEqual(parentSummary.children.count, 2)
+        XCTAssertEqual(parentSummary.children[0].status, "synced")
+        XCTAssertEqual(parentSummary.children[0].counts?.homework, 3)
+        XCTAssertEqual(parentSummary.children[0].counts?.timetable, 25)
+        XCTAssertFalse(parentSummary.children[1].connected)
+        XCTAssertEqual(parentSummary.calendars, ["Primary Sport"])
+
+        let kidPayload = """
+        {
+          "children": [
+            {
+              "kidId": "k_1",
+              "name": "Mia",
+              "connected": true,
+              "lastSuccessAt": "2026-10-14T07:00:00.000Z",
+              "status": "synced",
+              "calendars": ["Primary Sport"]
+            }
+          ],
+          "calendars": ["Primary Sport"]
+        }
+        """
+        let kidSummary = try JSONDecoder().decode(SchoolSummaryResponse.self, from: Data(kidPayload.utf8))
+        XCTAssertEqual(kidSummary.children.count, 1)
+        XCTAssertNil(kidSummary.children[0].counts)
+        XCTAssertEqual(kidSummary.children[0].calendars, ["Primary Sport"])
+    }
+}
