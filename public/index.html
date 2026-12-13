@@ -143,9 +143,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
             <span>Homework</span>
             <span class="sd-nav-badge" id="sd-homework-badge" hidden>0</span>
           </button>
-          <button type="button" class="sd-nav-btn" data-sd-tab="school">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9 12 4l10 5-10 5-10-5ZM6 11v6q6 5 12 0v-6m4-2v7"/></svg>
-            <span id="sd-nav-school-label">School</span>
+          <button type="button" class="sd-nav-btn" data-sd-tab="personal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L14 10L22 12L14 14L12 22L10 14L2 12L10 10Z"/></svg>
+            <span>Daily</span>
           </button>
           <button type="button" class="sd-nav-btn" data-sd-tab="chat">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18C-2 10 5 3 12 3c6 0 10 4 10 9s-5 9-12 8l-6 2z"/><circle cx="8.5" cy="11.5" r=".7" fill="currentColor"/><circle cx="12" cy="11.5" r=".7" fill="currentColor"/><circle cx="15.5" cy="11.5" r=".7" fill="currentColor"/></svg>
@@ -190,11 +190,17 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <div class="tab-panel" id="tab-personal">
           <header class="sd-personal-header">
             <div>
-              <h1>Personal space</h1>
-              <p class="sd-personal-note">Daily 4, reflections, habits, and optional puzzle play.</p>
+              <h1>Daily</h1>
+              <p class="sd-personal-note">Daily 4, Fam points, and puzzle play.</p>
             </div>
-            <button type="button" class="sd-btn-soft" data-sd-tab-jump="today">Back to Today</button>
           </header>
+          <section class="today-people" aria-label="Fam points and progress">
+            <h2 id="today-fams-title" class="today-sr">Children</h2>
+            <div id="today-fams-body" class="fr-kids" aria-live="polite"></div>
+            <div class="fr-legend" aria-label="Ring legend">
+              <span><i class="fr-legend-hw"></i>Homework (outer)</span><span><i class="fr-legend-d3"></i>Daily 4 (middle)</span><span><i class="fr-legend-hab"></i>Habits (inner)</span><span><i class="fr-legend-fams"></i>Fams this week</span>
+            </div>
+          </section>
           <div class="fr-learning-tiles">
                 <div class="daily5-tabs" id="daily5-tabs" role="tablist" aria-label="Daily 4 activities">
                   <button type="button" id="daily5-tab-news" role="tab" aria-controls="daily5-panel-news" aria-selected="true" tabindex="0" onclick="selectDaily5Activity('news')"><span class="fr-learning-ring" id="fr-learning-news"></span><span><b>News</b><small>Stories today</small></span></button>

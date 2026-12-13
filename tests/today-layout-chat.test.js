@@ -10,17 +10,19 @@ const styles = fs.readFileSync(path.join(root, "public/css/today-home.css"), "ut
 const markup = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "public/js/app.js"), "utf8");
 
-test("School Day shell places Today, Calendar, Homework, School, Chat in order and moves Daily 4 to personal space", () => {
+test("School Day shell places Today, Calendar, Homework, Daily, Chat in order with Daily 4 and Fam points on the Daily tab", () => {
   assert.match(styles, /#tab-today\s*\{[^}]*container:\s*today\s*\/\s*inline-size/s);
   assert.match(styles, /#tab-today:not\(\.active\)\s*\{\s*display:\s*none/);
   assert.match(styles, /\.app-shell:has\(#tab-today\.active\) \.main-content\s*\{\s*scrollbar-gutter:\s*stable/);
   const navStart = markup.indexOf('id="sd-nav"');
   const navEnd = markup.indexOf('</nav>', navStart);
   const nav = markup.slice(navStart, navEnd);
-  const order = ['data-sd-tab="today"', 'data-sd-tab="calendar"', 'data-sd-tab="homework"', 'data-sd-tab="school"', 'data-sd-tab="chat"'].map(t => nav.indexOf(t));
+  const order = ['data-sd-tab="today"', 'data-sd-tab="calendar"', 'data-sd-tab="homework"', 'data-sd-tab="personal"', 'data-sd-tab="chat"'].map(t => nav.indexOf(t));
   assert.ok(order.every(index => index > 0) && order.every((index, i) => !i || order[i - 1] < index));
   assert.match(markup, /id="tab-today"[\s\S]*id="sd-today-root"/);
   assert.match(markup, /id="tab-personal"[\s\S]*class="fr-learning-tiles"/);
+  assert.match(markup, /id="tab-personal"[\s\S]*id="today-fams-body"/);
+  assert.doesNotMatch(nav, /data-sd-tab="school"/);
 });
 
 test("Daily 3 offers one mounted panel per accessible tab", () => {
