@@ -717,7 +717,7 @@
     if (driverFirst) metaParts.push('Driver: ' + driverFirst);
 
     var user = getSessionUserSafe();
-    var showPickup = isPickupEligible(ev, state.mode !== 'day');
+    var showPickup = isPickupEligible(ev, true);
     var claimedByMe = !!(user && ev.driverMemberId && ev.driverMemberId === user.id);
 
     var pickupActionHtml = '';
@@ -1066,9 +1066,9 @@
     if (!rootEl) {
       rootEl = document.createElement('div');
       rootEl.id = 'sd-calendar-root';
-      rootEl.className = 'sd-cal-root';
       tab.appendChild(rootEl);
     }
+    rootEl.classList.add('sd-cal-root');
     bindRootEvents(rootEl);
     return rootEl;
   }

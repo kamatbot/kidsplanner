@@ -4031,7 +4031,7 @@ function confirmMealPlanReviewImport() {
 }
 
 function renderChatMessages() {
-  if (window.FamChat && typeof window.FamChat.renderMessages === 'function') {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.renderMessages === 'function') {
     window.FamChat.renderMessages();
     return;
   }
@@ -4893,7 +4893,7 @@ function renderChatRoomTabs() {
 }
 
 function switchChatRoom(room) {
-  if (window.FamChat && typeof window.FamChat.switchRoom === 'function') {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.switchRoom === 'function') {
     window.FamChat.switchRoom(room);
     return;
   }
@@ -5287,7 +5287,7 @@ function chatSendRequest(text, media = null) {
 }
 
 async function handleSendChatMessage(e) {
-  if (window.FamChat && typeof window.FamChat.handleSubmit === 'function') {
+  if (typeof window !== 'undefined' && window.FamChat && typeof window.FamChat.handleSubmit === 'function') {
     return window.FamChat.handleSubmit(e);
   }
   if (typeof chatActiveRoom !== 'undefined' && chatActiveRoom === 'hermes') return handleSendHermesMessage(e, document.getElementById('chat-input'));
@@ -7632,7 +7632,7 @@ function famOnTabActivated(tab) {
 window.famOnTabActivated = famOnTabActivated;
 
 function switchNavTab(tab) {
-  if (window.FamSchoolDayNav && typeof window.FamSchoolDayNav.switchTab === 'function') {
+  if (typeof window !== 'undefined' && window.FamSchoolDayNav && typeof window.FamSchoolDayNav.switchTab === 'function') {
     window.FamSchoolDayNav.switchTab(tab);
     return;
   }
@@ -9050,6 +9050,33 @@ async function init() {
   startKidRequestPolling(); // parents: surface pending kid sign-in requests
   renderInstallAppControl();
   registerServiceWorker().then(renderNotificationsControl).then(startReminderLoop);
+}
+
+// Expose live bindings for modular School Day surface scripts (today, homework,
+// school, chat, nav) while preserving lexical `let` bindings inside app.js.
+if (typeof window !== 'undefined') {
+  const sharedBindings = {
+    sessionUser: [() => sessionUser, (v) => { sessionUser = v; }],
+    currentFamily: [() => currentFamily, (v) => { currentFamily = v; }],
+    activeChildViewId: [() => activeChildViewId, (v) => { activeChildViewId = v; }],
+    activeKidId: [() => activeKidId, (v) => { activeKidId = v; }],
+    todayActionItems: [() => todayActionItems, (v) => { todayActionItems = v; }],
+    chatMessages: [() => chatMessages, (v) => { chatMessages = v; }],
+    chatActiveRoom: [() => chatActiveRoom, (v) => { chatActiveRoom = v; }],
+    hermesMessages: [() => hermesMessages, (v) => { hermesMessages = v; }],
+    schoolFeedsInfo: [() => schoolFeedsInfo, (v) => { schoolFeedsInfo = v; }],
+    schoolEvents: [() => schoolEvents, (v) => { schoolEvents = v; }],
+    schoolSyncErrors: [() => schoolSyncErrors, (v) => { schoolSyncErrors = v; }],
+    homeworkItems: [() => homeworkItems, (v) => { homeworkItems = v; }],
+    homeworkLoadState: [() => homeworkLoadState, (v) => { homeworkLoadState = v; }],
+    activeHomeworkId: [() => activeHomeworkId, (v) => { activeHomeworkId = v; }],
+  };
+  for (const [name, [get, set]] of Object.entries(sharedBindings)) {
+    const desc = Object.getOwnPropertyDescriptor(window, name);
+    if (!desc || desc.configurable) {
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, get, set });
+    }
+  }
 }
 
 document.addEventListener('DOMContentLoaded', init);

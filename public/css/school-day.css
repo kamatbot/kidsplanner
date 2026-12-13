@@ -20,6 +20,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 /* Override legacy styles.css shell scroll behavior cleanly for School Day */
 .app-shell {
   display: flex;

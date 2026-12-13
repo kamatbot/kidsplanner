@@ -70,7 +70,8 @@ html.dark,
   display: none !important;
 }
 
-.sd-cal-root {
+.sd-cal-root,
+#sd-calendar-root {
   font-family: "Geist", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   font-variant-numeric: tabular-nums;
   color: var(--sd-cal-ink);
@@ -81,13 +82,16 @@ html.dark,
   padding-bottom: 32px;
 }
 
-.sd-cal-root button {
+.sd-cal-root button,
+#sd-calendar-root button {
   font-family: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   border: none;
   background: none;
   color: inherit;
+  -webkit-appearance: none;
+  appearance: none;
   transition: background-color 160ms var(--sd-cal-ease), border-color 160ms var(--sd-cal-ease), color 160ms var(--sd-cal-ease), transform 140ms var(--sd-cal-ease), box-shadow 160ms var(--sd-cal-ease);
 }
 
