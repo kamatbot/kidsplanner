@@ -185,6 +185,25 @@ AUTH_COOKIE_SECRET=...
 - OIDC signing keys can be rotated only with a planned JWKS overlap period.
 - The service and webhook HMAC keys may be rotated with a coordinated two-service deploy.
 
+### Optional ML-DSA-65 ID token signing
+
+FamETC issues EdDSA tokens by default. To migrate to RFC 9964 ML-DSA-65,
+use a Node runtime with ML-DSA key generation, signing, and AKP JWK export.
+Node 24.22.3 has been verified. Generate a separate ML-DSA-65 key in a secure
+environment and set `OIDC_ML_DSA_65_SIGNING_PRIVATE_KEY` to its PKCS#8 PEM or
+base64-encoded PKCS#8 DER. Keep `OIDC_SIGNING_PRIVATE_KEY` configured. Both
+public keys will appear in JWKS while FamETC continues to issue EdDSA tokens.
+
+1. Deploy the PathOdds verifier with `PATHODDS_FAMETC_ID_TOKEN_ALG=EdDSA,ML-DSA-65`.
+2. Confirm both keys are visible and allow at least the five-minute JWKS cache
+   lifetime before setting `OIDC_ID_TOKEN_SIGNING_ALG=ML-DSA-65` on FamETC.
+3. Verify a PathOdds sign-in. Once every FamETC instance uses the new signer and
+   old five-minute EdDSA tokens have expired, pin PathOdds to `ML-DSA-65`.
+
+To roll back after pinning, restore PathOdds dual verification before switching
+FamETC to `EdDSA`. Keep both keys available through the overlap while cached
+responses and already issued tokens expire.
+
 ---
 
 ## 5. Persistent data / migrations
