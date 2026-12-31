@@ -47,6 +47,13 @@ if ! grep -q '^[[:space:]]*SESSION_SECRET=' .env.hostinger; then
   exit 1
 fi
 
+for KEY in SIGNUP_INVITE_CODE FAM_APP_REVIEW_CODE; do
+  if ! grep -Eq "^[[:space:]]*$KEY=[\"']?[^\"'[:space:]]" .env.hostinger; then
+    echo "REFUSING TO PACK: .env.hostinger has no $KEY. Run: node scripts/rotate-access-codes.js" >&2
+    exit 1
+  fi
+done
+
 # --- 2. Stamp a timestamped, commit-pinned build label. -----------------------
 LABEL="$(date -u +%Y%m%d-%H%M%SZ)-$(git rev-parse --short HEAD)"
 BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

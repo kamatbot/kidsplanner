@@ -9,6 +9,8 @@ const os = require("node:os");
 // Run in isolated data dir
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fametc-reviewer-test-"));
 process.env.FAM_DATA_DIR = tmpDir;
+const CODE = "TESTA-CDE23";
+process.env.FAM_APP_REVIEW_CODE = CODE;
 
 const reviewerAccount = require("../lib/reviewer-account");
 const store = require("../lib/store");
@@ -23,7 +25,7 @@ test("reviewer account seeding creates complete demo family", (t) => {
   assert.equal(result.userId, "u_apple_review");
   assert.equal(result.email, "apple-review@fametc.com");
   assert.equal(result.familyName, "The Morgan Family");
-  assert.equal(result.primaryBackupCode, "FAMET-REV24");
+  assert.equal(result.backupCodeConfigured, true);
   assert.equal(result.kids.length, 2);
   assert.equal(result.kids[0].name, "Leo");
   assert.equal(result.kids[1].name, "Maya");
@@ -55,22 +57,33 @@ test("reviewer account seeding creates complete demo family", (t) => {
 
   // Backup codes matching check
   assert.ok(user.backupCodes);
-  const matchIdx = backupCodes.matchIndex(user.backupCodes, "FAMET-REV24");
-  assert.equal(matchIdx, 0, "FAMET-REV24 should match index 0");
-
+  assert.equal(user.backupCodes.codes.length, 1);
   // Case-insensitive / formatting tolerance check
-  assert.equal(backupCodes.matchIndex(user.backupCodes, "famet-rev24"), 0);
-  assert.equal(backupCodes.matchIndex(user.backupCodes, "FAMETREV24"), 0);
-  assert.equal(backupCodes.matchIndex(user.backupCodes, "famet rev24"), 0);
-
-  // Second code check
-  assert.equal(backupCodes.matchIndex(user.backupCodes, "REV24-FAMET"), 1);
+  for (const typed of [CODE, CODE.toLowerCase(), CODE.replace("-", ""), CODE.replace("-", " ")]) {
+    assert.equal(backupCodes.matchIndex(user.backupCodes, typed), 0, typed);
+  }
 
   // Re-running ensureReviewerAccount is idempotent
   const secondResult = reviewerAccount.ensureReviewerAccount();
   assert.equal(secondResult.userId, "u_apple_review");
   assert.equal(secondResult.familyId, result.familyId);
   assert.equal(secondResult.kids.length, 2);
+});
+
+test("the review code comes only from FAM_APP_REVIEW_CODE, and changing it retires the old one", () => {
+  const codes = () => store.getUser("u_apple_review").backupCodes;
+  process.env.FAM_APP_REVIEW_CODE = "TESTB-FGH45";
+  assert.equal(reviewerAccount.ensureReviewerAccount().backupCodeConfigured, true);
+  assert.equal(backupCodes.matchIndex(codes(), "TESTB-FGH45"), 0);
+  assert.equal(backupCodes.matchIndex(codes(), CODE), -1);
+
+  for (const unset of [undefined, "", "   ", "SHORT"]) {
+    if (unset === undefined) delete process.env.FAM_APP_REVIEW_CODE;
+    else process.env.FAM_APP_REVIEW_CODE = unset;
+    assert.equal(reviewerAccount.ensureReviewerAccount().backupCodeConfigured, false);
+    assert.deepEqual(codes().codes, []);
+    assert.equal(backupCodes.matchIndex(codes(), "TESTB-FGH45"), -1);
+  }
 });
 
 test.after(() => {

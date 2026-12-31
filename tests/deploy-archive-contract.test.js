@@ -21,3 +21,7 @@ test("web deployment archive excludes native Android sources in every format", (
   const exclusions = script.match(/git ls-files[^\n]*':\(exclude\)android\/\*\*'/g) || [];
   assert.equal(exclusions.length, 2, "zip and tar packaging must both exclude android/**");
 });
+
+test("web deployment refuses to pack without the private access codes", () => {
+  assert.match(script, /for KEY in SIGNUP_INVITE_CODE FAM_APP_REVIEW_CODE; do/);
+});

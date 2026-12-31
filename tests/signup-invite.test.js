@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+process.env.SIGNUP_INVITE_CODE = "Test-Invite";
+
 function signupOptionsHandler() {
   const routes = {};
   const app = {
@@ -58,13 +60,27 @@ test("signup without an invite code is allowed and records an un-validated pendi
 });
 
 test("signup accepts the configured invite code case-insensitively and stores only pending registration state", async () => {
-  const { req, response } = await call({ name: " Parent ", inviteCode: " FITODDS " }, undefined);
+  const { req, response } = await call({ name: " Parent ", inviteCode: " TEST-INVITE " }, undefined);
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.challenge, "challenge");
   assert.equal(req.session.waSignup.challenge, "challenge");
   assert.equal(req.session.waSignup.name, "Parent");
   assert.equal(req.session.waSignup.inviteValidated, true);
   assert.equal("inviteCode" in req.session.waSignup, false);
+});
+
+test("no invite code is accepted while SIGNUP_INVITE_CODE is unset", () => {
+  const inviteCode = require("../lib/invite-code");
+  const saved = process.env.SIGNUP_INVITE_CODE;
+  try {
+    for (const unset of [undefined, "", "   "]) {
+      if (unset === undefined) delete process.env.SIGNUP_INVITE_CODE;
+      else process.env.SIGNUP_INVITE_CODE = unset;
+      for (const given of [saved, "", undefined, "undefined"]) assert.equal(inviteCode.isValid(given), false);
+    }
+  } finally {
+    process.env.SIGNUP_INVITE_CODE = saved;
+  }
 });
 
 test("signup verification rejects a pending challenge created before invite enforcement", async () => {
